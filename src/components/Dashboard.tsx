@@ -99,9 +99,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <h1 style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.25rem' }}>Dashboard Overview</h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Real-time operations dashboard for <strong>{activeProfile?.name || 'Create a profile to begin'}</strong>
-          </p>
         </div>
       </div>
 

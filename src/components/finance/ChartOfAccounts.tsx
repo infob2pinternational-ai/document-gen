@@ -182,9 +182,6 @@ export const ChartOfAccounts: React.FC = () => {
               Chart of Accounts (COA)
             </h1>
           </div>
-          <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
-            Authoritative double-entry ledger architecture, account codes, debit/credit nature, and dynamic book balances.
-          </p>
         </div>
 
         <button

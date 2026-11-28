@@ -521,9 +521,6 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
             <PhoneCall size={24} color="#3b82f6" />
             Telecalling Daily Entry
           </h2>
-          <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted, #64748b)' }}>
-            Rapid call logging for {activeProfile?.name || 'Company Profile'}
-          </p>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>

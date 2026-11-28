@@ -87,9 +87,6 @@ export const Suppliers: React.FC<SuppliersProps> = ({
             <Truck size={22} style={{ color: 'var(--brand-blue)' }} />
             <span>Supplier & Vendor Directory</span>
           </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', margin: 0 }}>
-            Manage equipment vendors, flex banner printers, diesel suppliers, and fabrication contractors.
-          </p>
         </div>
 
         <button

@@ -101,9 +101,6 @@ export const Expenses: React.FC<ExpensesProps> = ({
             <Wallet size={28} style={{ color: 'var(--brand-blue)' }} />
             <span>Operating Expense Management</span>
           </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', margin: 0 }}>
-            Track operational expenditure, vehicle diesel logs, maintenance, staff stipends, and overheads.
-          </p>
         </div>
 
         <button

@@ -203,9 +203,6 @@ export const Leads: React.FC<LeadsProps> = ({
               {filteredLeads.length} of {leadCounts.total} Records
             </span>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', marginTop: '0.2rem' }}>
-            Manage client inquiries, requirements intake, and quotations handover workflow.
-          </p>
         </div>
 
         <button
@@ -229,9 +226,6 @@ export const Leads: React.FC<LeadsProps> = ({
                 Incoming Requirements — Admin Queue ({incomingAdminLeads.length})
               </h2>
             </div>
-            <span style={{ fontSize: '0.72rem', color: '#8b5cf6' }}>
-              Verified telecaller handovers awaiting quotation drafting
-            </span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '0.75rem' }}>

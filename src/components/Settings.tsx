@@ -387,9 +387,6 @@ export const Settings: React.FC<SettingsProps> = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <h1 style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.25rem' }}>System Settings</h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Manage multiple company profiles, templates, sequences, and configurations.
-          </p>
         </div>
       </div>
 

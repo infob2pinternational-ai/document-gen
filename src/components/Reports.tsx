@@ -172,9 +172,6 @@ export const Reports: React.FC<ReportsProps> = ({
                   Executive View
                 </span>
               </div>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', marginTop: '0.2rem' }}>
-                Cross-departmental telemetry on inquiry channels, conversion rates, and staff velocity.
-              </p>
             </div>
 
             {!isRestrictedStaff && (
@@ -314,9 +311,6 @@ export const Reports: React.FC<ReportsProps> = ({
             <Users size={16} color="var(--brand-blue)" />
             <span>Telecaller & Staff Performance Matrix</span>
           </h3>
-          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-            Computed in real-time from centralized metricsPubSub
-          </span>
         </div>
 
         <div className="table-container animate-fade-in">
