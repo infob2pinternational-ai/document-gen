@@ -206,9 +206,6 @@ export const Purchases: React.FC<PurchasesProps> = ({
             <ShoppingCart size={22} style={{ color: 'var(--brand-blue)' }} />
             <span>Purchases & Accounts Payable</span>
           </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', margin: 0 }}>
-            Vendor bills, double-entry expense vouchers, input tax credit accounting, AP aging, and payment disbursements.
-          </p>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem' }}>

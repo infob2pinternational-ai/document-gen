@@ -134,9 +134,6 @@ export const Services: React.FC<ServicesProps> = ({
               {filteredServices.length} Items
             </span>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', marginTop: '0.2rem' }}>
-            Manage pricing catalog, HSN/SAC codes, and standard rate cards.
-          </p>
         </div>
 
         <button 

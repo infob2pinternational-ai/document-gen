@@ -134,9 +134,6 @@ export const Documents: React.FC<DocumentsProps> = ({
               {filteredDocs.length} Documents
             </span>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', marginTop: '0.2rem' }}>
-            Create and track official quotations, tax invoices, and proformas.
-          </p>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>

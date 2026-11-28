@@ -279,9 +279,6 @@ export const JournalEntries: React.FC<JournalEntriesProps> = ({
               General Journal & Vouchers
             </h1>
           </div>
-          <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
-            Immutable double-entry transaction repository. Every posted entry satisfies Total Debit = Total Credit.
-          </p>
         </div>
 
         <button

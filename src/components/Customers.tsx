@@ -131,9 +131,6 @@ export const Customers: React.FC<CustomersProps> = ({
               {filteredCustomers.length} Clients
             </span>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', marginTop: '0.2rem' }}>
-            Manage client profiles, GST information, billing history, and 360° timelines.
-          </p>
         </div>
 
         <button 

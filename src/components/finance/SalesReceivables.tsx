@@ -200,9 +200,6 @@ export const SalesReceivables: React.FC<SalesReceivablesProps> = ({
             <Receipt size={24} style={{ color: 'var(--brand-blue)' }} />
             <span>Sales & Accounts Receivable</span>
           </h1>
-          <p style={{ margin: '0.3rem 0 0 0', fontSize: '0.8125rem', color: '#64748b' }}>
-            Authoritative sales invoice tracking, double-entry revenue journals, receipts, and receivables aging.
-          </p>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem' }}>

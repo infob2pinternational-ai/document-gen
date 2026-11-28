@@ -446,9 +446,8 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
             </span>
           </div>
           <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-            Real-time business intelligence, actionable approvals, revenue velocity, and fleet utilization.
             {lastDataRefresh && (
-              <span style={{ marginLeft: '0.45rem', color: 'var(--text-muted)' }}>
+              <span style={{ color: 'var(--text-muted)' }}>
                 View refreshed {lastDataRefresh}
               </span>
             )}
@@ -766,9 +765,6 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               <h2 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                 Operational Activity Stream
               </h2>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                Chronological ledger of inquiries, quotations, follow-ups, and payments
-              </span>
             </div>
 
             {/* Category Filter Pills */}
@@ -895,9 +891,6 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               <h2 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                 Needs Attention
               </h2>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                Actionable executive decisions and risk alerts
-              </span>
             </div>
             <span style={{
               fontSize: '0.6875rem',
@@ -1164,9 +1157,6 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               <h2 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                 Fleet Availability Matrix
               </h2>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                Live field deployment & booking slots
-              </span>
             </div>
             <button 
               onClick={() => onNavigateTab('calendar')}
@@ -1236,9 +1226,6 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               <h2 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                 Team Performance
               </h2>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                Dynamic velocity derived from active accounts
-              </span>
             </div>
             <button 
               onClick={() => onNavigateTab('reports')}

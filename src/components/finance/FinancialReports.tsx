@@ -176,9 +176,6 @@ export const FinancialReports: React.FC<FinancialReportsProps> = ({
               Financial Statements & Statutory Reports
             </h1>
           </div>
-          <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-            Indian GAAP double-entry Balance Sheet, Trial Balance, Cash Flow, Aging, Period Locks, and Year-End Closing.
-          </p>
         </div>
 
         <button

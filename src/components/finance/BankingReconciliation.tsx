@@ -253,9 +253,6 @@ export const BankingReconciliation: React.FC<BankingReconciliationProps> = ({
               Banking & Cash Management
             </h1>
           </div>
-          <p style={{ margin: 0, fontSize: '0.8125rem', color: '#64748b' }}>
-            Central double-entry control over operating bank accounts, office cash vault, contra transfers, and statutory reconciliations.
-          </p>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>

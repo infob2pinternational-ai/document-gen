@@ -130,9 +130,6 @@ export const AccountsDashboard: React.FC<AccountsDashboardProps> = ({
             <DollarSign size={28} style={{ color: 'var(--brand-blue)' }} />
             <span>Executive Accounts & Finance</span>
           </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', margin: 0 }}>
-            Real-time financial control, cash inflows, vendor disbursements, GST tax liabilities, and profit margins.
-          </p>
         </div>
 
         {/* Quick Actions Ribbon */}

@@ -451,9 +451,6 @@ export const FollowUps: React.FC<FollowUpsProps> = ({
               {displayedRecords.length} Active Tasks
             </span>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', marginTop: '0.2rem' }}>
-            Track client callbacks, quotation negotiations, and closing touchpoints.
-          </p>
         </div>
 
         <button

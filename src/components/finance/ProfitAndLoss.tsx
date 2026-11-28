@@ -43,9 +43,6 @@ export const ProfitAndLoss: React.FC = () => {
             <TrendingUp size={28} style={{ color: 'var(--brand-blue)' }} />
             <span>Profit & Loss Financial Statement</span>
           </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', margin: 0 }}>
-            Comprehensive executive statement of gross revenue, procurement costs, operating expenditures, and net business profitability.
-          </p>
         </div>
 
         <button

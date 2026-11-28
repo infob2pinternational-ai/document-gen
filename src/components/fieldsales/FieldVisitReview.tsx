@@ -136,7 +136,6 @@ export const FieldVisitReview: React.FC<FieldVisitReviewProps> = ({ companies, a
       <div className="fs-review-head">
         <div>
           <h2>Field Visits</h2>
-          <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Review what the sales team collected and turn approved visits into leads.</div>
         </div>
         <button type="button" className="btn-secondary fs-btn fs-btn-small" onClick={() => load()} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
       </div>
