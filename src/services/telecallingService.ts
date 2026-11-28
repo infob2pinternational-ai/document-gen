@@ -9,6 +9,7 @@ import type {
 import { isUnresolvedStatus } from '../types';
 import { getSyncSettings, computeBackoffMs } from './sheetsSyncQueue';
 import { getKolkataToday, getCalendarDays } from '../utils/dateUtils';
+import { REQUIREMENT_OPTIONS } from './fieldVisitService';
 
 export const DEFAULT_TELECALLING_WEBHOOK_URL =
   'https://script.google.com/macros/s/AKfycbysHw97D_vV3j0yIUI94fPN0ycj_pJCq_No0UGsRZlTaQgLo3sTb5vOON0yRz63idBRVQ/exec';
@@ -32,9 +33,19 @@ export interface CreateTelecallingEntryInput {
   email?: string | null;
   call_status: TelecallingStatus;
   feedback?: string | null;
+  requirements?: string[] | null;
+  requirement_other?: string | null;
   created_by?: string | null;
   created_by_email?: string | null;
   created_by_name?: string | null;
+}
+
+const KNOWN_REQUIREMENTS = new Set<string>(REQUIREMENT_OPTIONS.map(option => option.value));
+
+/** Keeps only the B2P service keys the form offers, de-duplicated, in the order given. */
+export function cleanRequirements(input: string[] | null | undefined): string[] {
+  if (!Array.isArray(input)) return [];
+  return [...new Set(input.filter(key => KNOWN_REQUIREMENTS.has(key)))];
 }
 
 export interface TelecallingSaveResult {
@@ -107,6 +118,8 @@ class TelecallingService {
         email: input.email?.trim() || null,
         call_status: input.call_status,
         feedback: input.feedback?.trim() || null,
+        requirements: cleanRequirements(input.requirements),
+        requirement_other: input.requirement_other?.trim() || null,
         created_by: input.created_by || null,
         created_by_email: input.created_by_email || null,
         created_by_name: input.created_by_name || null,

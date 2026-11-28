@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { REQUIREMENT_OPTIONS, requirementLabel, type RequirementKey } from '../../services/fieldVisitService';
 import {
   PhoneCall,
   Save,
@@ -26,7 +27,7 @@ import {
 } from 'lucide-react';
 import type { CompanyProfile, TelecallingEntry, TelecallingStatus } from '../../types';
 import { TELECALLING_STATUSES } from '../../types';
-import { telecallingService } from '../../services/telecallingService';
+import { telecallingService, cleanRequirements } from '../../services/telecallingService';
 import { getKolkataToday, formatKolkataDisplayDate } from '../../utils/dateUtils';
 import { ExcelImportModal } from './ExcelImportModal';
 
@@ -59,6 +60,8 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
   const [email, setEmail] = useState('');
   const [callStatus, setCallStatus] = useState<TelecallingStatus>('Interested / Details Shared');
   const [feedback, setFeedback] = useState('');
+  const [requirements, setRequirements] = useState<RequirementKey[]>([]);
+  const [requirementOther, setRequirementOther] = useState('');
 
   // UI / submission states
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -86,6 +89,8 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
       email: string | null;
       call_status: TelecallingStatus;
       feedback: string;
+      requirements: string[];
+      requirement_other: string | null;
     };
     andNew: boolean;
     minutesAgo: number;
@@ -163,6 +168,8 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
     setEmail('');
     setCallStatus('Interested / Details Shared');
     setFeedback('');
+    setRequirements([]);
+    setRequirementOther('');
     setErrorMsg('');
     setDuplicateWarning(null);
     setDuplicateDismissed(false);
@@ -184,6 +191,8 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
     setEmail(entry.email || '');
     setCallStatus(entry.call_status || 'Interested / Details Shared');
     setFeedback(entry.feedback || '');
+    setRequirements(cleanRequirements(entry.requirements) as RequirementKey[]);
+    setRequirementOther(entry.requirement_other || '');
     setErrorMsg('');
     setSaveSuccessMsg('');
     setDuplicateWarning(null);
@@ -216,6 +225,8 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
     setEmail(record.email || '');
     setCallStatus('Interested / Details Shared');
     setFeedback('');
+    setRequirements(cleanRequirements(record.requirements) as RequirementKey[]);
+    setRequirementOther(record.requirement_other || '');
     setDuplicateWarning(null);
     setDuplicateDismissed(true);
     setDuplicatePrompt(null);
@@ -280,6 +291,8 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
       return;
     }
 
+    const requirementOtherValue = requirements.includes('other') ? (requirementOther.trim() || null) : null;
+
     // Immediately lock submission and show loading spinner
     isSubmittingRef.current = true;
     setSaving(true);
@@ -301,7 +314,9 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
           location: location.trim() || null,
           email: email.trim() || null,
           call_status: callStatus,
-          feedback: cleanFeedback
+          feedback: cleanFeedback,
+          requirements: cleanRequirements(requirements),
+          requirement_other: requirementOtherValue
         });
 
         if (result.success && result.entry) {
@@ -357,7 +372,9 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
               location: location.trim() || null,
               email: email.trim() || null,
               call_status: callStatus,
-              feedback: cleanFeedback
+              feedback: cleanFeedback,
+              requirements: cleanRequirements(requirements),
+              requirement_other: requirementOtherValue
             },
             andNew,
             minutesAgo
@@ -380,6 +397,8 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
         email: email.trim() || null,
         call_status: callStatus,
         feedback: cleanFeedback,
+        requirements: cleanRequirements(requirements),
+        requirement_other: requirementOtherValue,
         created_by: user?.id || null,
         created_by_email: callerEmail,
         created_by_name: callerName
@@ -421,7 +440,9 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
         location: newPayload.location,
         email: newPayload.email,
         call_status: newPayload.call_status,
-        feedback: newPayload.feedback
+        feedback: newPayload.feedback,
+        requirements: newPayload.requirements,
+        requirement_other: newPayload.requirement_other
       });
 
       if (result.success && result.entry) {
@@ -1202,6 +1223,37 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
           </div>
         </div>
 
+        {/* Services needed - optional. Same B2P service list as the field visit form. */}
+        <div style={{ marginBottom: '1.25rem' }}>
+          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem' }}>
+            Services needed <span style={{ color: '#64748b', fontWeight: 400 }}>(optional - tick what the customer needs)</span>
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '0.4rem 0.75rem' }}>
+            {REQUIREMENT_OPTIONS.map(option => (
+              <label key={option.value} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={requirements.includes(option.value)}
+                  onChange={() => setRequirements(prev => prev.includes(option.value)
+                    ? prev.filter(key => key !== option.value)
+                    : [...prev, option.value])}
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+          {requirements.includes('other') && (
+            <input
+              className="input-field"
+              value={requirementOther}
+              onChange={(e) => setRequirementOther(e.target.value)}
+              placeholder="Describe the other service the customer needs"
+              maxLength={300}
+              style={{ width: '100%', padding: '0.6rem 0.75rem', fontSize: '0.9rem', marginTop: '0.6rem' }}
+            />
+          )}
+        </div>
+
         {/* Feedback / Remarks — EXPLICITLY MANDATORY */}
         <div style={{ marginBottom: '1.25rem' }}>
           <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem' }}>
@@ -1459,6 +1511,12 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
                       </td>
                       <td style={{ padding: '8px 10px', color: '#475569', maxWidth: '240px' }}>
                         {e.feedback || '—'}
+                        {e.requirements && e.requirements.length > 0 && (
+                          <div style={{ marginTop: '4px', fontSize: '0.75rem', color: '#64748b' }}>
+                            Services: {e.requirements.map(key => requirementLabel(key)).join(', ')}
+                            {e.requirement_other && e.requirements.includes('other') ? ` (${e.requirement_other})` : ''}
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '8px 10px', fontSize: '0.8rem', color: '#64748b' }}>
                         {e.created_by_name || e.created_by_email?.split('@')[0] || 'Staff'}
