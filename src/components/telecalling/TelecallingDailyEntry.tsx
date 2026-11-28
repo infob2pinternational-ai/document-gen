@@ -28,6 +28,9 @@ import {
 import type { CompanyProfile, TelecallingEntry, TelecallingStatus } from '../../types';
 import { TELECALLING_STATUSES } from '../../types';
 import { telecallingService, cleanRequirements } from '../../services/telecallingService';
+
+// Services a caller can tick on a Daily Entry. Same B2P list as field visits, without WhatsApp Bulk Messaging.
+const DAILY_ENTRY_SERVICES = REQUIREMENT_OPTIONS.filter(option => option.value !== 'whatsapp_bulk_messaging');
 import { getKolkataToday, formatKolkataDisplayDate } from '../../utils/dateUtils';
 import { ExcelImportModal } from './ExcelImportModal';
 
@@ -1228,17 +1231,19 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
           <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem' }}>
             Services needed <span style={{ color: '#64748b', fontWeight: 400 }}>(optional - tick what the customer needs)</span>
           </label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '0.4rem 0.75rem' }}>
-            {REQUIREMENT_OPTIONS.map(option => (
-              <label key={option.value} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', cursor: 'pointer' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '0.5rem 1rem' }}>
+            {DAILY_ENTRY_SERVICES.map(option => (
+              <label key={option.value} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: '0.6rem', fontSize: '0.85rem', textAlign: 'left', lineHeight: 1.3, margin: 0, cursor: 'pointer' }}>
+                {/* The app-wide input style is width:100% with padding; a checkbox needs its own size. */}
                 <input
                   type="checkbox"
                   checked={requirements.includes(option.value)}
                   onChange={() => setRequirements(prev => prev.includes(option.value)
                     ? prev.filter(key => key !== option.value)
                     : [...prev, option.value])}
+                  style={{ width: '18px', height: '18px', padding: 0, margin: 0, flex: '0 0 18px', accentColor: 'var(--accent-primary, #2563eb)', cursor: 'pointer' }}
                 />
-                {option.label}
+                <span>{option.label}</span>
               </label>
             ))}
           </div>
