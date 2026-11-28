@@ -154,6 +154,20 @@ function App() {
   const isOwner = verifiedAccess.role === 'owner';
   const canUseEmail = isOwner || verifiedAccess.role === 'admin' || (verifiedAccess.verified && isAdditionalEmailUser(user?.email));
   const isItAdmin = verifiedAccess.role === 'admin';
+  // A staff account may also review field visits if the database lists it as a reviewer.
+  // The database enforces this on every read and action; this only decides whether to show the screen.
+  const [isFieldVisitReviewer, setIsFieldVisitReviewer] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setIsFieldVisitReviewer(false);
+    if (!supabase || !user?.id || verifiedAccess.role !== 'staff') return;
+    supabase.rpc('can_review_field_visits').then(
+      ({ data, error }: { data: unknown; error: unknown }) => { if (!cancelled) setIsFieldVisitReviewer(!error && data === true); },
+      () => {}
+    );
+    return () => { cancelled = true; };
+  }, [user?.id, verifiedAccess.role]);
+  const canReviewFieldVisits = isOwner || isItAdmin || isFieldVisitReviewer;
   const [devSimulatedRole, setDevSimulatedRole] = useState<UserRole>('telecaller');
   const authRole: UserRole = isOwner ? 'owner' : isItAdmin ? 'admin' : 'telecaller';
   const simulatedRole: UserRole = import.meta.env.DEV && !isSupabaseConfigured() ? devSimulatedRole : authRole;
@@ -1616,6 +1630,7 @@ function App() {
       {/* Navigation Sidebar */}
       <Sidebar
         canUseEmail={canUseEmail}
+        canReviewFieldVisits={canReviewFieldVisits}
         currentTab={currentTab}
         setCurrentTab={(tab) => {
           setCurrentTab(tab);
@@ -2190,7 +2205,7 @@ function App() {
               />
             )}
 
-            {currentTab === 'field-visits' && (isOwner || isItAdmin) && (
+            {currentTab === 'field-visits' && canReviewFieldVisits && (
               <FieldVisitReview
                 companies={profiles.map(p => ({ id: p.id, name: p.name }))}
                 activeCompanyId={activeProfile?.id || ''}

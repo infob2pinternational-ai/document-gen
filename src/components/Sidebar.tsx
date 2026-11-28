@@ -58,6 +58,8 @@ interface SidebarProps {
   onToggleCollapse?: () => void;
   userRole?: string;
   canUseEmail?: boolean;
+  /** Owner, IT Admin, or a staff account on the field visit reviewer list (checked by the database). */
+  canReviewFieldVisits?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -76,6 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
   userRole = 'owner',
   canUseEmail = false,
+  canReviewFieldVisits = false,
   user,
   onLogout
 }) => {
@@ -178,9 +181,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   ];
 
-  // Office review of field-sales visits: owner and admin only (the database enforces the same rule).
-  if (userRole === 'owner' || userRole === 'admin') {
+  // Office review of field-sales visits: owner, admin, and named staff reviewers
+  // (the database enforces the same rule - see 20261128000001_field_visit_staff_reviewers.sql).
+  if (userRole === 'owner' || userRole === 'admin' || canReviewFieldVisits) {
     baseSections[0].items.push({ id: 'field-visits', label: 'Field Visits', icon: MapPin });
+  }
+  if (userRole === 'owner' || userRole === 'admin') {
     // Attendance: owner and IT Admin ("admin") only - never Field Sales or
     // Office Telecalling, enforced the same way at the database level.
     baseSections[0].items.push({ id: 'attendance', label: 'Attendance', icon: Clock });
