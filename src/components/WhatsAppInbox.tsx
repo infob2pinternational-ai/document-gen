@@ -194,9 +194,11 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
     try {
       const list = await whatsappService.getConversations(companyId);
       if (currentCompanyRef.current !== companyId || draftIdentityRef.current !== draftIdentity) return;
-      setConversations(list.filter(c => !!companyId && c.company_id === companyId));
-      if (!activeConvId && !initialConversationId && list.some(c => c.company_id === companyId) && !isMobile) {
-        setActiveConvId(list.find(c => c.company_id === companyId)!.id);
+      // One WhatsApp number serves every company profile, so the inbox is the same in each profile.
+      // The database still limits the list to companies this account belongs to.
+      setConversations(list);
+      if (!activeConvId && !initialConversationId && list.length > 0 && !isMobile) {
+        setActiveConvId(list[0].id);
       }
     } catch (error) {
       setStatusFeedback(error instanceof Error ? error.message : 'Unable to load conversations.');
@@ -215,7 +217,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
       try {
         const list = await whatsappService.getConversations(companyId);
         if (currentCompanyRef.current !== companyId || draftIdentityRef.current !== draftIdentity) return;
-        setConversations(list.filter(c => !!companyId && c.company_id === companyId));
+        setConversations(list);
       } catch (error) {
         setStatusFeedback(error instanceof Error ? error.message : 'Unable to refresh conversations.');
       }
