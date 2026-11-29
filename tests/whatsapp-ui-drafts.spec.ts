@@ -25,10 +25,13 @@ test('exact text survives reload and conversation switching without sending',asy
  await page.getByRole('button',{name:'Open conversation with Draft fixture 2',exact:true}).click();await expect(input(page)).toHaveValue('');
  await page.getByRole('button',{name:'Open conversation with Draft fixture 1',exact:true}).click();await expect(input(page)).toHaveValue('  Synthetic draft\nsecond line  ');expect(sends).toBe(0);
 });
-test('drafts and visible conversations stay scoped to company and user',async({page})=>{
+test('drafts stay scoped to company and user, while the conversation list is the same in every company profile',async({page})=>{
  await open(page);await input(page).fill('Original user draft');await page.getByRole('button',{name:'Switch synthetic user'}).click();await expect(input(page)).toHaveValue('');await input(page).fill('Second user draft');
  await page.getByRole('button',{name:'Switch synthetic user'}).click();await expect(input(page)).toHaveValue('Original user draft');
- await page.getByRole('button',{name:'Switch synthetic company'}).click();await expect(input(page)).toHaveValue('');await expect(page.getByRole('button',{name:'Open conversation with Draft fixture 1',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Switch synthetic company'}).click();await expect(input(page)).toHaveValue('');
+ // One WhatsApp number: switching company profile keeps every conversation visible, including the other company's.
+ await expect(page.getByRole('button',{name:'Open conversation with Draft fixture 1',exact:true})).toHaveCount(1);
+ await expect(page.getByRole('button',{name:'Open conversation with Foreign draft fixture',exact:true})).toHaveCount(1);
  await page.getByRole('button',{name:'Switch synthetic company'}).click();await expect(input(page)).toHaveValue('Original user draft');
 });
 test('existing API payload and acceptance work without a persisted response or new fields',async({page})=>{
