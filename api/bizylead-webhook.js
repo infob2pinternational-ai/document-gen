@@ -1,6 +1,6 @@
 import https from 'https';
 import {
-  normaliseProviderStatus, providerErrorText, sharedSecretMatches, statusUpdatePath
+  describeInboundMessage, normaliseProviderStatus, providerErrorText, sharedSecretMatches, statusUpdatePath
 } from '../server/whatsappHelpers.js';
 
 let warnedNoSecret = false;
@@ -217,7 +217,11 @@ export default async function handler(req, res) {
     const text = singleData.content?.text || singleData.content?.body || (typeof singleData.content === 'string' ? singleData.content : null) ||
                  singleData.text?.body || singleData.text || singleData.message?.text || (typeof singleData.message === 'string' ? singleData.message : null) || singleData.body || '';
 
-    if (phone && text) {
+    // Bizylead "message" events carry a messageType; anything other than plain text (voice notes,
+    // photos, files, button replies...) used to be dropped here because it has no text.
+    const described = singleData.messageType ? describeInboundMessage(singleData) : (text ? { text, messageType: 'text' } : null);
+
+    if (phone && described) {
       const rawTs = singleData.messageTimestamp || singleData.timestamp;
       let isoTs = new Date().toISOString();
       if (rawTs) {
@@ -230,7 +234,10 @@ export default async function handler(req, res) {
       }
       incomingMessages.push({
         from: phone,
-        text: text,
+        text: described.text,
+        messageType: described.messageType,
+        attachmentType: described.attachmentType,
+        attachmentName: described.attachmentName,
         id: singleData.messageId || singleData.id || singleData.message_id || `bizy_${Date.now()}`,
         name: singleData.senderName || singleData.name || singleData.contact_name || 'WhatsApp Customer',
         timestamp: isoTs
@@ -317,6 +324,7 @@ export default async function handler(req, res) {
             last_message: textContent,
             last_message_at: new Date().toISOString(),
             unread_count: currentUnread,
+            status: 'open',   // a new customer message reopens a resolved chat
             updated_at: new Date().toISOString()
           };
           if (!existingConvs[0].company_id && defaultCompanyId) {
@@ -348,8 +356,10 @@ export default async function handler(req, res) {
           wa_message_id: waMsgId,
           sender_type: 'customer',
           sender_name: customerName,
-          message_type: 'text',
+          message_type: msg.messageType || 'text',
           text: textContent,
+          attachment_type: msg.attachmentType || null,
+          attachment_name: msg.attachmentName || null,
           status: 'delivered',
           created_at: new Date().toISOString()
         }).catch(() => null);

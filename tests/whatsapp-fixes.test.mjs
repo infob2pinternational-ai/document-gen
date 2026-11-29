@@ -9,7 +9,7 @@ import { Readable } from 'node:stream';
 import whatsapp from '../api/whatsapp.js';
 import bizylead from '../api/bizylead-webhook.js';
 import {
-  buildTextWithMedia, normaliseProviderStatus, providerErrorText, sharedSecretMatches, statusUpdatePath
+  buildTextWithMedia, describeInboundMessage, normaliseProviderStatus, providerErrorText, sharedSecretMatches, statusUpdatePath
 } from '../server/whatsappHelpers.js';
 import { loadWhatsAppService } from './load-utils.mjs';
 
@@ -252,4 +252,61 @@ test('client: the cached conversations are still used when the cloud cannot be r
   fakeCloud({ conversations: { data: null, error: { message: 'offline' } } });
   const list = await service.getConversations();
   assert.deepEqual(list.map(c => c.id), ['c1']);
+});
+
+// --- non-text customer messages (shapes copied from real Bizylead events) ------------------------
+
+const event = (messageType, content) => ({ event: 'message', data: {
+  messageId: `wamid.${messageType}`, messageTimestamp: '1795944000', messageType, content,
+  senderName: 'Asha', senderPhoneNumber: '919876543210', receiverPhoneNumber: '918139009034' } });
+
+test('every kind of customer message gets a readable label instead of being dropped', () => {
+  const d = (type, content) => describeInboundMessage(event(type, content).data);
+  assert.deepEqual(d('text', { text: 'hii' }), { text: 'hii', messageType: 'text' });
+  assert.match(d('audio', { mediaId: 'm1', mimeType: 'audio/ogg; codecs=opus' }).text, /^🎤 Voice note/);
+  assert.equal(d('audio', { mediaId: 'm1', mimeType: 'audio/ogg; codecs=opus' }).messageType, 'document');
+  assert.match(d('video', { mediaId: 'm2', mimeType: 'video/mp4' }).text, /^🎥 Video/);
+  assert.deepEqual(d('image', { mediaId: 'm3', mimeType: 'image/jpeg', caption: 'Site photo' }), { text: '📷 Photo: Site photo', messageType: 'image', attachmentType: 'image' });
+  assert.deepEqual(d('document', { mediaId: 'm4', mimeType: 'application/pdf', filename: 'PO-55.pdf' }),
+    { text: '📄 PO-55.pdf (open Bizylead to view)', messageType: 'document', attachmentType: 'pdf', attachmentName: 'PO-55.pdf' });
+  assert.deepEqual(d('interactive', { interactiveType: 'button_reply', buttonReply: { id: 'b1', title: 'Yes, interested' } }), { text: '🔘 Yes, interested', messageType: 'interactive' });
+  assert.equal(d('edit', { rawMessagePart: { message: { type: 'text', text: { body: 'Need 2 vans' } }, original_message_id: 'x' } }).text, '✏️ Edited message: Need 2 vans');
+  assert.equal(d('revoke', { rawMessagePart: { original_message_id: 'x' } }).text, '🚫 The customer deleted a message');
+  assert.equal(d('contacts', { contacts: [{ name: { formatted_name: 'Ravi' }, phones: [{ phone: '+91 90000 00000' }] }] }).text, '👤 Shared a contact: Ravi (+91 90000 00000)');
+  assert.match(d('location', { latitude: 10.52, longitude: 76.21, name: 'Office' }).text, /^📍 Location: Office https:\/\/maps\.google\.com\/\?q=10\.52,76\.21$/);
+  assert.match(d('unsupported', { details: 'x' }).text, /cannot show/);
+  assert.equal(d('text', { text: '   ' }), null, 'an empty text message stores nothing');
+});
+
+test('webhook: a voice note is stored (it used to be dropped) with its label and type', async () => {
+  const calls = fakeHttps(webhookRoute());
+  const res = response();
+  await bizylead(request(event('audio', { mediaId: 'm1', mimeType: 'audio/ogg; codecs=opus', sha256: 'abc' })), res);
+  assert.equal(res.body.success, true);
+  const stored = posted(calls, 'whatsapp_messages');
+  assert.equal(stored.length, 1);
+  assert.match(stored[0].body.text, /^🎤 Voice note/);
+  assert.equal(stored[0].body.message_type, 'document');
+  assert.equal(stored[0].body.wa_message_id, 'wamid.audio');
+});
+
+test('webhook: a document keeps its file name; a status event is never mistaken for a message', async () => {
+  const calls = fakeHttps(webhookRoute());
+  await bizylead(request(event('document', { mediaId: 'm4', mimeType: 'application/pdf', filename: 'PO-55.pdf' })), response());
+  const stored = posted(calls, 'whatsapp_messages');
+  assert.equal(stored[0].body.attachment_name, 'PO-55.pdf');
+  assert.equal(stored[0].body.attachment_type, 'pdf');
+  const before = calls.length;
+  await bizylead(request({ event: 'status', data: { messageId: 'wamid.out', status: 'delivered', recipientPhoneNumber: '919876543210' } }), response());
+  assert.equal(posted(calls.slice(before), 'whatsapp_messages').length, 0);
+});
+
+test('webhook: the 24-hour WhatsApp rule is saved as a plain explanation, and "played" counts as read', async () => {
+  const calls = fakeHttps(() => ({ json: [] }));
+  await bizylead(request({ event: 'status', data: { messageId: 'wamid.out', status: 'failed',
+    error: { code: 131047, message: 'Re-engagement message', details: 'Message failed to send because more than 24 hours have passed since the customer last replied to this number.' } } }), response());
+  await bizylead(request({ event: 'status', data: { messageId: 'wamid.voice', status: 'played' } }), response());
+  const patches = calls.filter(call => call.method === 'PATCH');
+  assert.match(patches[0].body.error_message, /more than 24 hours.*template/);
+  assert.equal(patches[1].body.status, 'read');
 });

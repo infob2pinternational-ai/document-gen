@@ -541,6 +541,45 @@ class WhatsAppService {
     }
   }
 
+  /**
+   * Assigns a conversation to a staff member and/or marks it open or resolved.
+   * Returns false when the cloud refused the change, so the inbox can say so.
+   */
+  async updateConversation(
+    conversationId: string,
+    patch: { assigned_staff_email?: string | null; status?: 'open' | 'resolved' }
+  ): Promise<boolean> {
+    const clean: Record<string, unknown> = {};
+    if ('assigned_staff_email' in patch) clean.assigned_staff_email = patch.assigned_staff_email || null;
+    if (patch.status === 'open' || patch.status === 'resolved') clean.status = patch.status;
+    if (Object.keys(clean).length === 0) return true;
+
+    if (isCloudActive() && supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('whatsapp_conversations')
+          .update({ ...clean, updated_at: new Date().toISOString() })
+          .eq('id', conversationId)
+          .select('id');
+        if (error || !data || data.length === 0) {
+          console.error('[whatsappService] Conversation update was not saved:', error);
+          return false;
+        }
+      } catch (err) {
+        console.error('[whatsappService] Conversation update failed:', err);
+        return false;
+      }
+    }
+
+    const convs = getLocal<WhatsAppConversation[]>(CONVERSATIONS_KEY, []);
+    const idx = convs.findIndex(c => c.id === conversationId);
+    if (idx >= 0) {
+      convs[idx] = { ...convs[idx], ...clean } as WhatsAppConversation;
+      setLocal(CONVERSATIONS_KEY, convs);
+    }
+    return true;
+  }
+
   private liveSubscribers = new Set<{
     onMessage: (msg: WhatsAppMessage) => void;
     onStatusUpdate?: (update: { id: string; status: WhatsAppMessage['status']; error_message?: string }) => void;

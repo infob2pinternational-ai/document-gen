@@ -77,28 +77,18 @@ test('missing WhatsApp credentials produce failure instead of simulated delivery
   assert.equal(res.statusCode, 503);
   assert.equal(res.body.success, false);
 });
-test('webhooks fail closed without a configured secret', async () => {
-  const res = response();
-  await whatsapp(request({ object: 'whatsapp_business_account' }), res);
-  assert.equal(res.statusCode, 503);
-});
-test('unsigned and tampered webhooks are rejected before persistence', async () => {
+test('the removed Meta webhook path accepts nothing and stores nothing', async () => {
   process.env.WHATSAPP_APP_SECRET = 'test-secret';
-  for (const signature of [undefined, 'sha256=abc', `sha256=${'0'.repeat(64)}`]) {
-    const res = response();
-    await whatsapp(request({}, {}, { 'x-hub-signature-256': signature }), res);
-    assert.equal(res.statusCode, 401);
-  }
-});
-test('correctly signed raw JSON is accepted without reserializing', async () => {
-  process.env.WHATSAPP_APP_SECRET = 'test-secret';
-  // Avoid all persistence/network operations in this isolated verification test.
-  delete process.env.SUPABASE_URL;
-  delete process.env.VITE_SUPABASE_URL;
   const raw = '{ "object": "whatsapp_business_account", "entry": [] }';
   const signature = `sha256=${crypto.createHmac('sha256', 'test-secret').update(raw).digest('hex')}`;
-  const res = response();
-  await whatsapp(request(raw, {}, { 'x-hub-signature-256': signature }), res);
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.body, 'EVENT_PROCESSED');
+  for (const req of [request(raw, {}, { 'x-hub-signature-256': signature }), request({ object: 'whatsapp_business_account' })]) {
+    fetch.mock.resetCalls();
+    const res = response();
+    await whatsapp(req, res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(fetch.mock.calls.length, 0);
+  }
+  const get = response();
+  await whatsapp({ ...request({}, { 'hub.mode': 'subscribe', 'hub.challenge': 'x' }), method: 'GET' }, get);
+  assert.equal(get.statusCode, 405);
 });

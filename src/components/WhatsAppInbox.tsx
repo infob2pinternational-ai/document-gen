@@ -7,6 +7,7 @@ import { normalizeIndianPhone } from '../utils/whatsappShare';
 import { FollowUpModal } from './FollowUpModal';
 import { SaveAsLeadModal } from './SaveAsLeadModal';
 import { whatsappDrafts, type WhatsAppDraftScope } from '../services/whatsappDrafts';
+import { conversationMatchesFilter, isResolved, replyWindowClosed, assigneeOptions, staffLabel, type InboxFilter } from '../utils/whatsappInbox';
 import { 
   Search, 
   Send, 
@@ -162,6 +163,8 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   const [newChatName, setNewChatName] = useState('');
   const [newChatCompany, setNewChatCompany] = useState('');
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  const [listFilter, setListFilter] = useState<InboxFilter>('open');
+  const [convSaving, setConvSaving] = useState(false);
 
   const isMobile = windowWidth < 768;
   const isTablet = windowWidth >= 768 && windowWidth < 1150;
@@ -381,11 +384,37 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
     }
   };
 
+  const changeConversation = async (patch: { assigned_staff_email?: string | null; status?: 'open' | 'resolved' }) => {
+    if (!activeConv || convSaving) return;
+    setConvSaving(true);
+    const ok = await whatsappService.updateConversation(activeConv.id, patch);
+    setConvSaving(false);
+    if (ok) {
+      setConversations(prev => prev.map(c => c.id === activeConv.id ? { ...c, ...patch } as WhatsAppConversation : c));
+      setStatusFeedback(patch.status === 'resolved' ? 'Chat marked as resolved.'
+        : patch.status === 'open' ? 'Chat reopened.'
+        : patch.assigned_staff_email ? `Chat assigned to ${staffLabel(patch.assigned_staff_email)}.` : 'Chat unassigned.');
+    } else {
+      setStatusFeedback('Could not save the change. Please check your connection and try again.');
+    }
+    setTimeout(() => setStatusFeedback(null), 4000);
+  };
+
+  const filterCounts: Record<InboxFilter, number> = {
+    open: conversations.filter(c => conversationMatchesFilter(c, 'open', userEmail)).length,
+    mine: conversations.filter(c => conversationMatchesFilter(c, 'mine', userEmail)).length,
+    resolved: conversations.filter(c => conversationMatchesFilter(c, 'resolved', userEmail)).length,
+    all: conversations.length
+  };
+  const staffChoices = assigneeOptions(userEmail, conversations, messages);
+  const windowClosed = activeConv && !historyLoading ? replyWindowClosed(messages) : null;
+
   const filteredConversations = conversations.filter(c =>
+    conversationMatchesFilter(c, listFilter, userEmail) && (
     c.customer_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     (c.company_name && c.company_name.toLowerCase().includes(searchQuery.toLowerCase())) ||
     c.phone.includes(searchQuery) ||
-    c.last_message.toLowerCase().includes(searchQuery.toLowerCase())
+    c.last_message.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   // Compute grid template columns dynamically
@@ -536,13 +565,36 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                   }}
                 />
               </div>
+              <div role="group" aria-label="Show conversations" style={{ display: 'flex', gap: '0.3rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
+                {([['open', 'Open'], ['mine', 'Mine'], ['resolved', 'Resolved'], ['all', 'All']] as [InboxFilter, string][]).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={listFilter === key}
+                    onClick={() => setListFilter(key)}
+                    style={{
+                      width: 'auto',
+                      padding: '0.2rem 0.55rem',
+                      fontSize: '0.7rem',
+                      borderRadius: '9999px',
+                      border: `1px solid ${listFilter === key ? '#16a34a' : 'var(--border-color)'}`,
+                      background: listFilter === key ? '#f0fdf4' : '#ffffff',
+                      color: listFilter === key ? '#15803d' : 'var(--text-secondary)',
+                      fontWeight: listFilter === key ? 700 : 500,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {label} ({filterCounts[key]})
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Conversations List */}
             <div data-testid="whatsapp-conversations" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column' }}>
               {filteredConversations.length === 0 ? (
                 <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
-                  No conversations found.
+                  {listFilter === 'mine' ? 'No open chats are assigned to you.' : listFilter === 'resolved' ? 'No resolved chats.' : 'No conversations found.'}
                 </div>
               ) : (
                 filteredConversations.map(c => {
@@ -631,6 +683,20 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                       }}>
                         {c.last_message}
                       </p>
+                      {(c.assigned_staff_email || isResolved(c)) && (
+                        <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                          {c.assigned_staff_email && (
+                            <span style={{ fontSize: '0.65rem', color: '#1d4ed8', background: '#eff6ff', borderRadius: '4px', padding: '0.05rem 0.35rem' }}>
+                              👤 {staffLabel(c.assigned_staff_email)}
+                            </span>
+                          )}
+                          {isResolved(c) && (
+                            <span style={{ fontSize: '0.65rem', color: '#4b5563', background: '#f3f4f6', borderRadius: '4px', padding: '0.05rem 0.35rem' }}>
+                              ✓ Resolved
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -761,6 +827,34 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                     <ExternalLink size={12} />
                     <span>WhatsApp</span>
                   </a>
+
+                  <select
+                    aria-label="Assign chat to"
+                    value={activeConv.assigned_staff_email || ''}
+                    disabled={convSaving}
+                    onChange={event => changeConversation({ assigned_staff_email: event.target.value || null })}
+                    title="Assign this chat to a staff member"
+                    style={{ width: 'auto', maxWidth: '150px', fontSize: '0.72rem', padding: '0.3rem 0.4rem' }}
+                  >
+                    <option value="">Unassigned</option>
+                    {staffChoices.map(email => (
+                      <option key={email} value={email}>
+                        {email.toLowerCase() === userEmail.toLowerCase() ? `Me (${staffLabel(email)})` : staffLabel(email)}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    disabled={convSaving}
+                    onClick={() => changeConversation({ status: isResolved(activeConv) ? 'open' : 'resolved' })}
+                    className="btn-secondary"
+                    style={{ fontSize: '0.72rem', padding: '0.3rem 0.55rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+                    title={isResolved(activeConv) ? 'Reopen this chat' : 'Mark this chat as resolved'}
+                  >
+                    <Check size={12} />
+                    <span>{isResolved(activeConv) ? 'Reopen' : 'Resolve'}</span>
+                  </button>
 
                   <button
                     type="button"
@@ -896,6 +990,22 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                 )}
                 <div ref={messagesEndRef} />
               </div>
+              {windowClosed && (
+                <div role="note" data-testid="whatsapp-24h-warning" style={{
+                  margin: '0 0.75rem 0.4rem',
+                  padding: '0.45rem 0.65rem',
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  borderRadius: '6px',
+                  color: '#92400e',
+                  fontSize: '0.75rem',
+                  flexShrink: 0
+                }}>
+                  {windowClosed === 'never'
+                    ? 'This customer has not messaged yet. WhatsApp may not deliver a normal message until they write to you - they can start the chat, or send an approved template from Bizylead.'
+                    : `More than 24 hours since this customer's last message (window closed ${windowClosed.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}). WhatsApp will not deliver a normal message - send an approved template from Bizylead, or call them.`}
+                </div>
+              )}
               {newMessagesBelow && <button type="button" onClick={() => {
                 stickToBottomRef.current = true;
                 if (messageFeedRef.current) messageFeedRef.current.scrollTop = messageFeedRef.current.scrollHeight;
