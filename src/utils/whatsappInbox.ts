@@ -60,3 +60,46 @@ export function assigneeOptions(
 export function staffLabel(email?: string | null): string {
   return (email || '').split('@')[0] || '';
 }
+
+export function initials(name?: string | null): string {
+  const words = (name || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '#';
+  return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[words.length - 1][0]).toUpperCase();
+}
+
+const AVATAR_HUES = [152, 200, 262, 330, 24, 45, 188, 280];
+/** Stable avatar colour per contact, so the same person always gets the same colour. */
+export function avatarHue(seed?: string | null): number {
+  let h = 0;
+  for (const ch of seed || '') h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_HUES[h % AVATAR_HUES.length];
+}
+
+const startOfDay = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const dayDiff = (t: number, now: number) => Math.round((startOfDay(now) - startOfDay(t)) / 86400000);
+
+/** Conversation-list time: "3:44 pm" today, "Yesterday", weekday within a week, else "12 Nov". */
+export function listTimeLabel(iso: string | undefined, now = Date.now()): string {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return '';
+  const diff = dayDiff(t, now);
+  if (diff <= 0) return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (diff === 1) return 'Yesterday';
+  if (diff < 7) return new Date(t).toLocaleDateString([], { weekday: 'short' });
+  return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', ...(new Date(t).getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) });
+}
+
+/** Separator text shown between days in the chat: "Today", "Yesterday", or a full date. */
+export function dayLabel(iso: string | undefined, now = Date.now()): string {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return '';
+  const diff = dayDiff(t, now);
+  if (diff <= 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return new Date(t).toLocaleDateString([], { weekday: diff < 7 ? 'long' : undefined, day: 'numeric', month: 'long', ...(new Date(t).getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) });
+}
+
+export function sameDay(a?: string, b?: string): boolean {
+  const x = Date.parse(a || ''), y = Date.parse(b || '');
+  return Number.isFinite(x) && Number.isFinite(y) && startOfDay(x) === startOfDay(y);
+}

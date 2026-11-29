@@ -43,3 +43,25 @@ test('assignee list: me plus staff already seen, no duplicates or non-emails', (
   assert.deepEqual(list, ['anu@example.com', me, 'siva@example.com']);
   assert.equal(inbox.staffLabel('sivasatheesan@gmail.com'), 'sivasatheesan');
 });
+
+test('avatar initials and colour are stable per contact', () => {
+  assert.equal(inbox.initials('Rahul Menon'), 'RM');
+  assert.equal(inbox.initials('anjali'), 'AN');
+  assert.equal(inbox.initials('Thrissur Pooram Committee'), 'TC');
+  assert.equal(inbox.initials('+91 98460'), '99');
+  assert.equal(inbox.initials(''), '#');
+  assert.equal(inbox.avatarHue('Rahul Menon'), inbox.avatarHue('Rahul Menon'));
+});
+
+test('list and separator day labels', () => {
+  const now = new Date(2026, 10, 29, 15, 0).getTime();
+  const at = (d, h = 10) => new Date(2026, 10, d, h, 5).toISOString();
+  assert.match(inbox.listTimeLabel(at(29), now), /10:05/);
+  assert.equal(inbox.listTimeLabel(at(28), now), 'Yesterday');
+  assert.equal(inbox.dayLabel(at(29), now), 'Today');
+  assert.equal(inbox.dayLabel(at(28), now), 'Yesterday');
+  assert.match(inbox.listTimeLabel(at(10), now), /10/);
+  assert.equal(inbox.listTimeLabel('not a date', now), '');
+  assert.ok(inbox.sameDay(at(29, 1), at(29, 23)));
+  assert.ok(!inbox.sameDay(at(29), at(28)));
+});
