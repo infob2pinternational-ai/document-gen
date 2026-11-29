@@ -53,6 +53,7 @@ import { ThemeSelectorModal } from './components/ThemeSelectorModal';
 import { financeService } from './services/financeService';
 import { leadService } from './services/leadService';
 import { hydrateCrmFromCloud, officeService } from './services/officeService';
+import { loadActiveCompanyData } from './services/startupLoad';
 import { whatsappService } from './services/whatsappService';
 import { Building, Menu, Moon, Sun, Download, Cloud, Search, Bell, CheckCircle, X, Zap, Coffee, Sparkles, MessageCircle } from 'lucide-react';
 import { getRecoverableDrafts, deleteDraft, type DraftSummary } from './utils/drafts';
@@ -895,9 +896,8 @@ function App() {
         // scope, without each of the ~20 finance components needing to
         // remember to pass a companyId (none of them ever did before
         // this fix). hydrateFromCloud() pulls this company's finance
-        // rows down from Supabase first when a cloud session is active.
+        // rows down from Supabase in the background when a cloud session is active.
         financeService.setActiveCompany(active.id);
-        await financeService.hydrateFromCloud(active.id);
 
         // REMEDIATION (2026-08-24, third full-project audit pass): same
         // treatment for the CRM module (leads, lead activities,
@@ -910,10 +910,14 @@ function App() {
         // "company-isolation problems" class of bug already fixed once
         // for financeService.ts's P0.2).
         leadService.setActiveCompany(active.id);
-        await hydrateCrmFromCloud(active.id);
 
-        // Fetch docs, customers, and services via the shared loader
-        await refreshCompanyData(active.id);
+        // Finance loads in the background; CRM records and documents/customers/services load together
+        // (see services/startupLoad.ts) - the loading screen no longer waits for five steps in a row.
+        await loadActiveCompanyData(active.id, {
+          hydrateFinance: id => financeService.hydrateFromCloud(id),
+          hydrateCrm: id => hydrateCrmFromCloud(id),
+          refreshCompany: id => refreshCompanyData(id)
+        });
       } else {
         setActiveProfile(null);
         setDocuments([]);

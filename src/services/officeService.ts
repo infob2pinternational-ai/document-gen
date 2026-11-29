@@ -478,15 +478,23 @@ async function persistOfficeRowDeleted(storageKey: string, table: CrmOfficeTable
  * is active. Call once on login and again on company switch, exactly
  * like financeService.hydrateFromCloud(). */
 export async function hydrateCrmFromCloud(companyId?: string, shouldApply = () => true): Promise<void> {
+  // The follow-up/booking/quotation/resource reads do not depend on the leads read, so they are started
+  // now and run alongside it instead of waiting for it to finish (one network round trip saved on every
+  // load and every 30-second refresh). Their results are still applied after the leads are, as before.
+  const otherReads = shouldApply() && isCloudActive() && supabase
+    ? Promise.all([
+        queryOfficeTableFromCloud<Resource>('resources', companyId),
+        queryOfficeTableFromCloud<Booking>('bookings', companyId),
+        queryOfficeTableFromCloud<FollowUp>('follow_ups', companyId),
+        queryOfficeTableFromCloud<CrmQuotation>('crm_quotations', companyId)
+      ])
+    : null;
+  // If the leads read fails we return before awaiting these; mark their failure as handled so it is not reported twice.
+  otherReads?.catch(() => {});
   await hydrateLeadsFromCloud(companyId, shouldApply);
-  if (!shouldApply() || !isCloudActive() || !supabase) return;
+  if (!shouldApply() || !isCloudActive() || !supabase || !otherReads) return;
   try {
-    const [resources, bookings, followUps, quotations] = await Promise.all([
-      queryOfficeTableFromCloud<Resource>('resources', companyId),
-      queryOfficeTableFromCloud<Booking>('bookings', companyId),
-      queryOfficeTableFromCloud<FollowUp>('follow_ups', companyId),
-      queryOfficeTableFromCloud<CrmQuotation>('crm_quotations', companyId)
-    ]);
+    const [resources, bookings, followUps, quotations] = await otherReads;
     if (!shouldApply()) return;
     if (resources && resources.length > 0) {
       const legacySeedIds = new Set(['res-van-1', 'res-van-2', 'res-van-3']);
