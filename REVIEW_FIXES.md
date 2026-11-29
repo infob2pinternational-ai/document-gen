@@ -28,7 +28,7 @@ Reviewed baseline: `0a91d51`. Scope: installation/build checks and targeted revi
 
 ## Before deployment
 
-Set `WHATSAPP_APP_SECRET` to the Meta App Secret in the server environment. Ensure `WHATSAPP_VERIFY_TOKEN` is explicitly configured to match Meta, and `SUPABASE_URL` / `SUPABASE_ANON_KEY` (or their existing VITE fallbacks) are available for session verification. Do not put the app secret in a VITE variable.
+(Update, Nov 2026: the direct Meta inbound webhook was removed - inbound messages arrive through Bizylead at `/api/bizylead-webhook` - so `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN` are no longer used.) Ensure `SUPABASE_URL` / `SUPABASE_ANON_KEY` (or their existing VITE fallbacks) are available for session verification. Do not put the app secret in a VITE variable.
 
 Verify signed webhooks, authenticated WhatsApp and push delivery, and the Android client in a preview environment before production. Raw-body handling follows Vercel's Node request helper implementation: https://github.com/vercel/vercel/blob/main/packages/node/src/serverless-functions/helpers.ts
 

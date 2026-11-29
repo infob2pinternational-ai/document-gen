@@ -56,3 +56,17 @@ test('storage errors retain in-memory text and explicit discard clears saved tex
  await input(page).fill('Memory only draft');await expect(page.getByText(/Draft storage is unavailable/)).toBeVisible();
  await page.getByRole('button',{name:'Open conversation with Draft fixture 2',exact:true}).click();await page.getByRole('button',{name:'Open conversation with Draft fixture 1',exact:true}).click();await expect(input(page)).toHaveValue('Memory only draft');
 });
+test('chats can be resolved and reopened, filters follow, and the 24-hour notice shows',async({page})=>{
+ await open(page);
+ const list=page.getByTestId('whatsapp-conversations');
+ await expect(page.getByRole('button',{name:/^Open \(3\)$/})).toBeVisible();
+ await expect(page.getByTestId('whatsapp-24h-warning')).toBeVisible();
+ await page.getByRole('button',{name:'Resolve',exact:true}).click();
+ await expect(page.getByText('Chat marked as resolved.')).toBeVisible();
+ await expect(page.getByRole('button',{name:/^Open \(2\)$/})).toBeVisible();
+ await page.getByRole('button',{name:/^Resolved \(1\)$/}).click();
+ await expect(list.getByText('✓ Resolved')).toHaveCount(1);
+ if(process.env.WA_SHOT)await page.screenshot({path:process.env.WA_SHOT});
+ await page.getByRole('button',{name:'Reopen',exact:true}).click();
+ await expect(page.getByRole('button',{name:/^Open \(3\)$/})).toBeVisible();
+});
