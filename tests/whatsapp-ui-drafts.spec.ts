@@ -65,7 +65,7 @@ test('chats can be resolved and reopened, filters follow, and the 24-hour notice
  await expect(page.getByText('Chat marked as resolved.')).toBeVisible();
  await expect(page.getByRole('button',{name:/^Open \(2\)$/})).toBeVisible();
  await page.getByRole('button',{name:/^Resolved \(1\)$/}).click();
- await expect(list.getByText('✓ Resolved')).toHaveCount(1);
+ await expect(list.getByText('Resolved',{exact:true})).toHaveCount(1);
  if(process.env.WA_SHOT)await page.screenshot({path:process.env.WA_SHOT});
  await page.getByRole('button',{name:'Reopen',exact:true}).click();
  await expect(page.getByRole('button',{name:/^Open \(3\)$/})).toBeVisible();
