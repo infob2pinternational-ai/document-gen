@@ -1,53 +1,17 @@
 import { useAppRole } from './hooks/useAppRole';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useCrmRefresh } from './hooks/useCrmRefresh';
 import type { CompanyProfile, Document, Customer, Service, AppTheme } from './types';
 import { dbService, isSupabaseConfigured, supabase, SQL_SCHEMA } from './services/db';
 import { recordAttendanceLogin, recordAttendanceLogout } from './services/attendanceService';
-import { Attendance } from './components/Attendance';
 import { startBrowserWorker, stopBrowserWorker, getQueueStatusForCompany, type SyncQueueRow } from './services/sheetsSyncQueue';
 import { Sidebar } from './components/Sidebar';
-import EmailWorkspace from './components/email/EmailWorkspace';
 import { isAdditionalEmailUser } from '../shared/emailAccess.js';
 import { isAdditionalFollowupReviewer } from '../shared/followupReviewAccess.js';
-import { Dashboard } from './components/Dashboard';
-import { Documents } from './components/Documents';
-import { GoogleSyncDashboard } from './components/GoogleSyncDashboard';
-import { Customers } from './components/Customers';
-import { Services } from './components/Services';
-import { Settings } from './components/Settings';
-import { DocumentEditor } from './components/DocumentEditor';
-import { DocumentPreview } from './components/DocumentPreview';
 import { AuthPanel } from './components/AuthPanel';
-import { FieldSalesApp } from './components/fieldsales/FieldSalesApp';
-import { FieldVisitReview } from './components/fieldsales/FieldVisitReview';
 import { offlineFieldSalesIdentity, shouldShowFieldSales } from './components/fieldsales/fieldSalesGate';
-import { ComparisonEditor } from './components/comparison/ComparisonEditor';
-import { ComparisonPreview } from './components/comparison/ComparisonPreview';
-import { Leads } from './components/Leads';
-import { LeadDetailModal } from './components/LeadDetailModal';
-import { OwnerDashboard } from './components/OwnerDashboard';
-import { BookingCalendar } from './components/BookingCalendar';
-import { FollowUps } from './components/FollowUps';
-import { WhatsAppInbox } from './components/WhatsAppInbox';
-import { Reports } from './components/Reports';
-import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { NotificationCenter } from './components/NotificationCenter';
-import { AccountsDashboard } from './components/finance/AccountsDashboard';
-import { JournalEntries } from './components/finance/JournalEntries';
-import { ChartOfAccounts } from './components/finance/ChartOfAccounts';
-import { BankingReconciliation } from './components/finance/BankingReconciliation';
-import { SalesReceivables } from './components/finance/SalesReceivables';
-import { Expenses } from './components/finance/Expenses';
-import { Suppliers } from './components/finance/Suppliers';
-import { Purchases } from './components/finance/Purchases';
-import { GSTComplianceCenter } from './components/finance/GSTComplianceCenter';
-import { ProfitAndLoss } from './components/finance/ProfitAndLoss';
-import { FinancialReports } from './components/finance/FinancialReports';
 import { AccessRestricted } from './components/finance/AccessRestricted';
-import { TelecallingDailyEntry } from './components/telecalling/TelecallingDailyEntry';
-import { TelecallingDailyReport } from './components/telecalling/TelecallingDailyReport';
-import { TelecallingWeeklyReport } from './components/telecalling/TelecallingWeeklyReport';
 import type { UserRole, TelecallingEntry } from './types';
 import { ThemeSelectorModal } from './components/ThemeSelectorModal';
 import { financeService } from './services/financeService';
@@ -56,6 +20,44 @@ import { hydrateCrmFromCloud, officeService } from './services/officeService';
 import { loadActiveCompanyData } from './services/startupLoad';
 import { whatsappService } from './services/whatsappService';
 import { Building, Menu, Moon, Sun, Download, Cloud, Search, Bell, CheckCircle, X, Zap, Coffee, Sparkles, MessageCircle } from 'lucide-react';
+
+// Pages load only when opened, so a reload downloads the first screen instead of the whole CRM.
+const Attendance = lazy(() => import('./components/Attendance').then(m => ({ default: m.Attendance })));
+const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
+const Documents = lazy(() => import('./components/Documents').then(m => ({ default: m.Documents })));
+const GoogleSyncDashboard = lazy(() => import('./components/GoogleSyncDashboard').then(m => ({ default: m.GoogleSyncDashboard })));
+const Customers = lazy(() => import('./components/Customers').then(m => ({ default: m.Customers })));
+const Services = lazy(() => import('./components/Services').then(m => ({ default: m.Services })));
+const Settings = lazy(() => import('./components/Settings').then(m => ({ default: m.Settings })));
+const DocumentEditor = lazy(() => import('./components/DocumentEditor').then(m => ({ default: m.DocumentEditor })));
+const DocumentPreview = lazy(() => import('./components/DocumentPreview').then(m => ({ default: m.DocumentPreview })));
+const FieldSalesApp = lazy(() => import('./components/fieldsales/FieldSalesApp').then(m => ({ default: m.FieldSalesApp })));
+const FieldVisitReview = lazy(() => import('./components/fieldsales/FieldVisitReview').then(m => ({ default: m.FieldVisitReview })));
+const ComparisonEditor = lazy(() => import('./components/comparison/ComparisonEditor').then(m => ({ default: m.ComparisonEditor })));
+const ComparisonPreview = lazy(() => import('./components/comparison/ComparisonPreview').then(m => ({ default: m.ComparisonPreview })));
+const Leads = lazy(() => import('./components/Leads').then(m => ({ default: m.Leads })));
+const LeadDetailModal = lazy(() => import('./components/LeadDetailModal').then(m => ({ default: m.LeadDetailModal })));
+const OwnerDashboard = lazy(() => import('./components/OwnerDashboard').then(m => ({ default: m.OwnerDashboard })));
+const BookingCalendar = lazy(() => import('./components/BookingCalendar').then(m => ({ default: m.BookingCalendar })));
+const FollowUps = lazy(() => import('./components/FollowUps').then(m => ({ default: m.FollowUps })));
+const WhatsAppInbox = lazy(() => import('./components/WhatsAppInbox').then(m => ({ default: m.WhatsAppInbox })));
+const Reports = lazy(() => import('./components/Reports').then(m => ({ default: m.Reports })));
+const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal').then(m => ({ default: m.GlobalSearchModal })));
+const AccountsDashboard = lazy(() => import('./components/finance/AccountsDashboard').then(m => ({ default: m.AccountsDashboard })));
+const JournalEntries = lazy(() => import('./components/finance/JournalEntries').then(m => ({ default: m.JournalEntries })));
+const ChartOfAccounts = lazy(() => import('./components/finance/ChartOfAccounts').then(m => ({ default: m.ChartOfAccounts })));
+const BankingReconciliation = lazy(() => import('./components/finance/BankingReconciliation').then(m => ({ default: m.BankingReconciliation })));
+const SalesReceivables = lazy(() => import('./components/finance/SalesReceivables').then(m => ({ default: m.SalesReceivables })));
+const Expenses = lazy(() => import('./components/finance/Expenses').then(m => ({ default: m.Expenses })));
+const Suppliers = lazy(() => import('./components/finance/Suppliers').then(m => ({ default: m.Suppliers })));
+const Purchases = lazy(() => import('./components/finance/Purchases').then(m => ({ default: m.Purchases })));
+const GSTComplianceCenter = lazy(() => import('./components/finance/GSTComplianceCenter').then(m => ({ default: m.GSTComplianceCenter })));
+const ProfitAndLoss = lazy(() => import('./components/finance/ProfitAndLoss').then(m => ({ default: m.ProfitAndLoss })));
+const FinancialReports = lazy(() => import('./components/finance/FinancialReports').then(m => ({ default: m.FinancialReports })));
+const TelecallingDailyEntry = lazy(() => import('./components/telecalling/TelecallingDailyEntry').then(m => ({ default: m.TelecallingDailyEntry })));
+const TelecallingDailyReport = lazy(() => import('./components/telecalling/TelecallingDailyReport').then(m => ({ default: m.TelecallingDailyReport })));
+const TelecallingWeeklyReport = lazy(() => import('./components/telecalling/TelecallingWeeklyReport').then(m => ({ default: m.TelecallingWeeklyReport })));
+const EmailWorkspace = lazy(() => import('./components/email/EmailWorkspace'));
 import { getRecoverableDrafts, deleteDraft, type DraftSummary } from './utils/drafts';
 
 const playNotificationSound = () => {
@@ -98,6 +100,15 @@ const playNotificationSound = () => {
     // Autoplay policy or device audio unsupported - fail silently
   }
 };
+
+export function PageLoading() {
+  return (
+    <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', minHeight: '40vh', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+      <span className="animate-spin" style={{ width: 16, height: 16, border: '2px solid var(--border-color)', borderTopColor: 'var(--accent-primary)', borderRadius: '50%', display: 'inline-block' }} />
+      Loading…
+    </div>
+  );
+}
 
 function App() {
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
@@ -1942,6 +1953,7 @@ function App() {
           </div>
         )}
 
+        <Suspense fallback={<PageLoading />}>
         {previewOpen && documentToPreview ? (
           documentToPreview.document_type === 'comparison_quotation' || documentToPreview.document_type === 'comparison_invoice' ? (
             <ComparisonPreview
@@ -2316,6 +2328,7 @@ function App() {
             )}
           </>
         )}
+        </Suspense>
       </main>
 
       {/* Add Profile modal triggered from Sidebar */}
@@ -2408,6 +2421,7 @@ function App() {
       )}
 
       {/* Global Search Modal */}
+      <Suspense fallback={null}>
       {globalSearchOpen && (
         <GlobalSearchModal
           isOpen={globalSearchOpen}
@@ -2416,8 +2430,10 @@ function App() {
           onSelectTab={(t) => setCurrentTab(t)}
         />
       )}
+      </Suspense>
 
       {/* Global Lead Detail Viewer (when clicked from search or notifications) */}
+      <Suspense fallback={null}>
       {globalLeadDetailId && (
         <LeadDetailModal
           lead={leadService.getLeadById(globalLeadDetailId)}
@@ -2429,6 +2445,7 @@ function App() {
           userEmail={`${simulatedRole}@b2p.com`}
         />
       )}
+      </Suspense>
 
       {/* Theme Selector Modal */}
       <ThemeSelectorModal
