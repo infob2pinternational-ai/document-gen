@@ -323,3 +323,56 @@ test('media messages keep their WhatsApp media id so staff can open them in the 
   assert.deepEqual(posted(calls, 'whatsapp_messages')[0].body.raw_payload,
     { media: { id: '1139555442469796', mimeType: 'audio/ogg; codecs=opus', kind: 'audio' } });
 });
+
+// --- replies typed inside Bizylead: only their status reaches the CRM ----------------------------
+
+function statusRoute({ stored = [], conversations = [{ id: 'conv-9', company_id: company }] } = {}) {
+  return ({ url, method }) => {
+    if (url.includes('/whatsapp_messages?wa_message_id=eq.') && method === 'GET') return { json: stored };
+    if (url.includes('/whatsapp_conversations?phone=eq.') && method === 'GET') return { json: conversations };
+    if (url.includes('/profiles')) return { json: [{ id: company }] };
+    if (url.endsWith('/whatsapp_messages') && method === 'POST') return { json: [{ id: 'msg-9' }] };
+    return { json: [] };
+  };
+}
+const outgoingStatus = (status, extra = {}) => ({ event: 'status', data: {
+  messageId: 'wamid.OUT1', recipientPhoneNumber: '919495110271', status, timestamp: '1796045794',
+  pricing: { category: 'service' }, ...extra } });
+
+test('webhook: a reply typed in Bizylead shows in the customer\'s chat as a placeholder', async () => {
+  const calls = fakeHttps(statusRoute());
+  await bizylead(request(outgoingStatus('delivered')), response());
+  const stored = posted(calls, 'whatsapp_messages');
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].body.sender_type, 'staff');
+  assert.equal(stored[0].body.wa_message_id, 'wamid.OUT1');
+  assert.equal(stored[0].body.conversation_id, 'conv-9');
+  assert.equal(stored[0].body.company_id, company);
+  assert.equal(stored[0].body.status, 'delivered');
+  assert.equal(stored[0].body.timestamp, new Date(1796045794 * 1000).toISOString());
+  assert.deepEqual(stored[0].body.raw_payload, { sentFromBizylead: true });
+  assert.match(stored[0].body.text, /^Reply sent from Bizylead/);
+  assert.equal(posted(calls, 'whatsapp_conversations').length, 0, 'never creates a chat');
+});
+
+test('webhook: no placeholder when the message is already stored, only "sent", or the chat is unknown', async () => {
+  for (const [event, route] of [
+    [outgoingStatus('read'), statusRoute({ stored: [{ id: 'crm-reply' }] })],
+    [outgoingStatus('sent'), statusRoute()],
+    [outgoingStatus('delivered'), statusRoute({ conversations: [] })],
+    [outgoingStatus('delivered'), statusRoute({ conversations: [{ id: 'conv-9', company_id: null }] })],
+  ]) {
+    const calls = fakeHttps(route);
+    await bizylead(request(event), response());
+    assert.equal(posted(calls, 'whatsapp_messages').length, 0, JSON.stringify(event.data.status));
+    assert.equal(posted(calls, 'whatsapp_conversations').length, 0);
+    mock.restoreAll();
+    mock.method(console, 'error', () => {}); mock.method(console, 'warn', () => {}); mock.method(console, 'log', () => {});
+  }
+});
+
+test('webhook: a campaign or template sent from Bizylead is labelled as a template', async () => {
+  const calls = fakeHttps(statusRoute());
+  await bizylead(request(outgoingStatus('delivered', { pricing: { category: 'marketing' } })), response());
+  assert.match(posted(calls, 'whatsapp_messages')[0].body.text, /^Template message sent from Bizylead/);
+});

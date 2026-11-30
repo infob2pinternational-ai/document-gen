@@ -97,6 +97,38 @@ async function supabaseRest(endpoint, method = 'GET', body = null) {
   }
 }
 
+// Replies typed inside Bizylead never reach the CRM: Bizylead only reports their delivery status, not
+// their text, so those chats showed only the customer's side. On "delivered"/"read" - a few seconds after
+// sending, by which time a reply sent from the CRM is already stored under the same id - a placeholder is
+// added to the customer's existing chat. New chats are never created here, so Bizylead campaigns do not
+// fill the inbox. If any lookup fails nothing is written, so a duplicate is never risked.
+async function recordReplySentOutsideCrm(update, status) {
+  const id = String(update.id);
+  const existing = await supabaseRest(`whatsapp_messages?wa_message_id=eq.${encodeURIComponent(id)}&select=id&limit=1`);
+  if (!Array.isArray(existing) || existing.length > 0) return;
+  const digits = String(update.to).replace(/\D/g, '');
+  const phone91 = digits.length === 10 ? '91' + digits : digits;
+  if (!/^\d{8,15}$/.test(phone91)) return;
+  const convs = await supabaseRest(`whatsapp_conversations?phone=eq.${phone91}&select=id,company_id&limit=1`);
+  const conv = Array.isArray(convs) ? convs[0] : null;
+  if (!conv?.id || !conv.company_id) return;
+  const seconds = Number(update.timestamp);
+  const sentAt = Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000).toISOString() : new Date().toISOString();
+  const template = ['marketing', 'utility', 'authentication'].includes(String(update.category || '').toLowerCase());
+  await supabaseRest('whatsapp_messages', 'POST', {
+    conversation_id: conv.id,
+    company_id: conv.company_id,
+    wa_message_id: id,
+    sender_type: 'staff',
+    sender_name: 'Bizylead',
+    message_type: 'text',
+    text: template ? 'Template message sent from Bizylead (text not available in the CRM)' : 'Reply sent from Bizylead (text not available in the CRM)',
+    status,
+    timestamp: sentAt,
+    raw_payload: { sentFromBizylead: true }
+  });
+}
+
 export default async function handler(req, res) {
   // 1. CORS headers
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -258,7 +290,10 @@ export default async function handler(req, res) {
       statusUpdates.push({
         id: payload.data.messageId || payload.data.id || payload.data.message_id,
         status: payload.data.status,
-        error: payload.data.error || null
+        error: payload.data.error || null,
+        to: payload.data.recipientPhoneNumber || null,
+        timestamp: payload.data.timestamp || null,
+        category: payload.data.pricing?.category || payload.data.conversation?.origin || null
       });
     } else if (payload.status && (payload.messageId || payload.message_id || payload.id)) {
       statusUpdates.push({
@@ -276,6 +311,9 @@ export default async function handler(req, res) {
         status,
         error_message: status === 'failed' ? providerErrorText(statusObj.error) : null
       }).catch(() => {});
+      if ((status === 'delivered' || status === 'read') && statusObj.to) {
+        await recordReplySentOutsideCrm(statusObj, status).catch(() => {});
+      }
     }
 
     // Fetch default company_id from profiles so RLS scopes allow portal users to view records

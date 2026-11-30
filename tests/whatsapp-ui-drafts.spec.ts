@@ -88,3 +88,18 @@ test('a customer voice note can be played inside the chat',async({page})=>{
  await expect(feed.locator('audio')).toHaveCount(1);
  expect(asked).toContain('message_id='+voice);
 });
+test('replies sent from Bizylead show as placeholders, but never next to the same real reply',async({page})=>{
+ await page.addInitScript(({conversation,company})=>{
+  if(sessionStorage.getItem('__placeholder_seeded'))return;sessionStorage.setItem('__placeholder_seeded','1');
+  const row=(id:string,wa:string,text:string,placeholder:boolean,ts:string)=>({id,conversation_id:conversation,company_id:company,wa_message_id:wa,sender_type:'staff',
+   sender_name:placeholder?'Bizylead':'Staff',text,message_type:'text',status:'delivered',timestamp:ts,created_at:ts,raw_payload:placeholder?{sentFromBizylead:true}:null});
+  localStorage.setItem('docgen_whatsapp_messages',JSON.stringify({[conversation]:[
+   row('e1000000-0000-4000-a000-000000000001','wamid.SAME','Real reply from the CRM',false,'2026-10-14T00:00:00Z'),
+   row('e1000000-0000-4000-a000-000000000002','wamid.SAME','Reply sent from Bizylead (text not available in the CRM)',true,'2026-10-14T00:00:01Z'),
+   row('e1000000-0000-4000-a000-000000000003','wamid.OTHER','Reply sent from Bizylead (text not available in the CRM)',true,'2026-10-14T00:01:00Z')]}));
+ },{conversation,company});
+ await open(page);
+ const feed=page.getByTestId('whatsapp-message-feed');
+ await expect(feed.getByText('Real reply from the CRM')).toBeVisible();
+ await expect(feed.getByText(/Reply sent from Bizylead/)).toHaveCount(1);
+});
