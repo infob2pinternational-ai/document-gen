@@ -70,3 +70,21 @@ test('chats can be resolved and reopened, filters follow, and the 24-hour notice
  await page.getByRole('button',{name:'Reopen',exact:true}).click();
  await expect(page.getByRole('button',{name:/^Open \(3\)$/})).toBeVisible();
 });
+test('a customer voice note can be played inside the chat',async({page})=>{
+ const voice='d1000000-0000-4000-a000-000000000001';
+ await page.addInitScript(({conversation,company,voice})=>{
+  if(sessionStorage.getItem('__media_seeded'))return;sessionStorage.setItem('__media_seeded','1');
+  localStorage.setItem('docgen_whatsapp_messages',JSON.stringify({[conversation]:[{id:voice,conversation_id:conversation,company_id:company,sender_type:'customer',sender_name:'Customer',
+   text:'🎤 Voice note (open Bizylead to view)',message_type:'document',attachment_type:'document',status:'delivered',timestamp:'2026-10-14T00:00:00Z',created_at:'2026-10-14T00:00:00Z',
+   raw_payload:{media:{id:'1139555442469796',kind:'audio'}}}]}));
+ },{conversation,company,voice});
+ await open(page);
+ let asked='';
+ await page.route('**/api/whatsapp-media?*',route=>{asked=route.request().url();return route.fulfill({contentType:'audio/ogg',body:Buffer.from('OggS')});});
+ const feed=page.getByTestId('whatsapp-message-feed');
+ await expect(feed.getByText('🎤 Voice note',{exact:true})).toBeVisible();
+ await expect(feed.getByText(/open Bizylead/)).toHaveCount(0);
+ await feed.getByRole('button',{name:'Play voice note'}).click();
+ await expect(feed.locator('audio')).toHaveCount(1);
+ expect(asked).toContain('message_id='+voice);
+});

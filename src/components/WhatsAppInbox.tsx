@@ -5,6 +5,7 @@ import { leadService } from '../services/leadService';
 import { officeService } from '../services/officeService';
 import { normalizeIndianPhone } from '../utils/whatsappShare';
 import { FollowUpModal } from './FollowUpModal';
+import { WhatsAppMedia } from './WhatsAppMedia';
 import { SaveAsLeadModal } from './SaveAsLeadModal';
 import { whatsappDrafts, type WhatsAppDraftScope } from '../services/whatsappDrafts';
 import { conversationMatchesFilter, isResolved, replyWindowClosed, assigneeOptions, staffLabel, initials, avatarHue, listTimeLabel, dayLabel, sameDay, type InboxFilter } from '../utils/whatsappInbox';
@@ -686,6 +687,8 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                         ? (msg.text.slice(filePrefix.length).startsWith(': ') ? msg.text.slice(filePrefix.length + 2) : '')
                         : msg.text;
                       const fileKind = msg.attachment_type === 'pdf' || /\.pdf$/i.test(msg.attachment_name || '') ? 'PDF document' : 'Document';
+                      const media = typeof msg.raw_payload?.media?.id === 'string' ? msg.raw_payload.media as { id: string; kind?: string } : null;
+                      const shownText = media ? (bodyText || '').replace(/\s*\(open Bizylead to view\)/, '') : bodyText;
                       return (
                         <React.Fragment key={msg.id}>
                           {newDay && <div className="wa-day">{dayLabel(msg.timestamp || msg.created_at)}</div>}
@@ -697,11 +700,12 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                                   <span className="wa-file-icon"><FileText size={17} /></span>
                                   <span style={{ minWidth: 0 }}>
                                     <span className="wa-file-name">{msg.attachment_name}</span>
-                                    <span className="wa-file-kind">{fileKind} · open Bizylead to view</span>
+                                    <span className="wa-file-kind">{fileKind}{media ? '' : ' · open Bizylead to view'}</span>
                                   </span>
                                 </div>
                               )}
-                              {bodyText && <p className="wa-text">{bodyText}</p>}
+                              {shownText && <p className="wa-text">{shownText}</p>}
+                              {media && <WhatsAppMedia key={msg.id} messageId={msg.id} kind={media.kind} />}
                               {msg.status === 'failed' && (
                                 <span role="status" className="wa-fail-note">
                                   <AlertCircle size={13} style={{ flexShrink: 0, marginTop: 1 }} />

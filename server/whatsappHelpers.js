@@ -56,7 +56,27 @@ const MEDIA_HINT = '(open Bizylead to view)';
  * was silently dropped. Bizylead sends media as an id only, with no link, so media are labelled.
  * Returns null when the event carries nothing to show.
  */
+/** Meta media id and type for a media event, so staff can open the file from the CRM later. */
+function mediaOf(content, kind) {
+  const id = String(content.mediaId || content.id || '').trim();
+  if (!/^\d{5,40}$/.test(id)) return undefined;
+  const mimeType = typeof content.mimeType === 'string' ? content.mimeType.slice(0, 100) : null;
+  return { id, mimeType, kind };
+}
+
 export function describeInboundMessage(data) {
+  const described = describeInboundMessageText(data);
+  if (!described) return null;
+  const type = String(data.messageType || data.type || '').toLowerCase();
+  if (['image', 'video', 'audio', 'document', 'sticker'].includes(type)) {
+    const content = (data.content && typeof data.content === 'object') ? data.content : {};
+    const media = mediaOf(content, type);
+    if (media) described.media = media;
+  }
+  return described;
+}
+
+function describeInboundMessageText(data) {
   if (!data || typeof data !== 'object') return null;
   const type = String(data.messageType || data.type || '').toLowerCase();
   const content = (data.content && typeof data.content === 'object') ? data.content : {};

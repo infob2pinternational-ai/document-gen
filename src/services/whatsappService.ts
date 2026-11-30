@@ -117,6 +117,18 @@ class WhatsAppService {
     return baseList;
   }
 
+  /** Downloads a customer's voice note, photo, video or PDF through the server (WhatsApp files expire after ~30 days). */
+  async fetchMedia(messageId: string): Promise<Blob> {
+    const { 'Content-Type': _json, ...headers } = await authenticatedHeaders();
+    const response = await fetch(`/api/whatsapp-media?message_id=${encodeURIComponent(messageId)}`, { headers });
+    if (!response.ok) {
+      let message = 'Could not open this file.';
+      try { message = (await response.json()).error || message; } catch { /* not JSON */ }
+      throw new Error(message);
+    }
+    return response.blob();
+  }
+
   /**
    * Fetches messages for a specific conversation.
    * Note: Dedicated strictly to WhatsApp messages. CRM activities are NOT auto-merged.

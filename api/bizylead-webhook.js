@@ -238,6 +238,7 @@ export default async function handler(req, res) {
         messageType: described.messageType,
         attachmentType: described.attachmentType,
         attachmentName: described.attachmentName,
+        media: described.media,
         id: singleData.messageId || singleData.id || singleData.message_id || `bizy_${Date.now()}`,
         name: singleData.senderName || singleData.name || singleData.contact_name || 'WhatsApp Customer',
         timestamp: isoTs
@@ -360,6 +361,7 @@ export default async function handler(req, res) {
           text: textContent,
           attachment_type: msg.attachmentType || null,
           attachment_name: msg.attachmentName || null,
+          raw_payload: msg.media ? { media: msg.media } : null,
           status: 'delivered',
           created_at: new Date().toISOString()
         }).catch(() => null);
