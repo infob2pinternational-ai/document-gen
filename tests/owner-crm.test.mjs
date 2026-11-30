@@ -380,10 +380,13 @@ test('owner refresh is scoped, avoids overlapping reads and stops after cleanup'
     await next;
     await tick();
     assert.equal(calls.length, 2);
-    office.setHandler(async () => { throw new Error('Network unavailable'); });
+    let startupCalls = 0;
+    office.setHandler(async () => { startupCalls++; throw new Error('Network unavailable'); });
     useCrmRefresh('owner', 'company-A', true);
     cleanup = react.effect();
     await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(startupCalls, 0, 'opening the app does not repeat the startup CRM load');
+    await tick();
     assert.match(react.state, /out of date/);
     office.setHandler(async () => {});
     await tick();

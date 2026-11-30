@@ -77,15 +77,14 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
     const loadedBookings = officeService.getBookings();
     const loadedResources = officeService.getResources();
     const loadedPayments = financeService.getPaymentsReceived();
-    const fMetrics = await financeService.getFinanceMetrics();
 
+    // Show what is already loaded right away; the finance totals fill in when they arrive.
     setLeads(loadedLeads);
     setQuotations(loadedQuotes);
     setFollowUps(loadedFollowUps);
     setBookings(loadedBookings);
     setResources(loadedResources);
     setPayments(loadedPayments);
-    setFinanceMetrics(fMetrics);
 
     // Aggregate lead activities
     const allActs: LeadActivity[] = [];
@@ -95,6 +94,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
     });
     allActs.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     setActivities(allActs);
+    setFinanceMetrics(await financeService.getFinanceMetrics());
     setLastDataRefresh(new Date().toLocaleTimeString('en-IN', {
       hour: '2-digit',
       minute: '2-digit',

@@ -34,7 +34,7 @@ export function useCrmRefresh(userId?: string, companyId?: string, enabled = fal
       }
     };
 
-    void refresh();
+    // The app's startup load already fetched the CRM for this company; refresh from the next interval on.
     const interval = window.setInterval(refresh, 30000);
 
     const onFocus = () => {
