@@ -13,7 +13,7 @@ function deferred() { let resolve, reject; const promise = new Promise((a, b) =>
 
 const { loadActiveCompanyData } = await import(asModule(transpile('../src/services/startupLoad.ts')));
 
-test('finance, CRM and company data all start at once, and only CRM + company data hold the first screen', async () => {
+test('CRM and company data start together and hold the first screen; finance starts only after them', async () => {
   const started = [];
   const finance = deferred(), crm = deferred(), company = deferred();
   const loading = loadActiveCompanyData('c1', {
@@ -22,7 +22,7 @@ test('finance, CRM and company data all start at once, and only CRM + company da
     refreshCompany: id => { started.push('company'); return company.promise; }
   });
   await tick();
-  assert.deepEqual(started.sort(), ['company', 'crm', 'finance'], 'all three began without waiting for each other');
+  assert.deepEqual(started.sort(), ['company', 'crm'], 'finance does not compete with the first screen');
 
   let done = false;
   loading.then(() => { done = true; });
@@ -31,8 +31,19 @@ test('finance, CRM and company data all start at once, and only CRM + company da
   assert.equal(done, false, 'still waiting for the company data');
   company.resolve();
   await tick();
-  assert.equal(done, true, 'finished while finance is still loading in the background');
+  assert.equal(done, true, 'first screen ready without waiting for finance');
+  assert.deepEqual(started.sort(), ['company', 'crm', 'finance'], 'finance loads in the background right after');
   finance.resolve();
+});
+
+test('finance still loads when the CRM or company load fails', async () => {
+  const started = [];
+  await assert.rejects(loadActiveCompanyData('c1', {
+    hydrateFinance: async () => { started.push('finance'); },
+    hydrateCrm: async () => { throw new Error('crm failed'); },
+    refreshCompany: async () => {}
+  }), /crm failed/);
+  assert.deepEqual(started, ['finance']);
 });
 
 test('a slow or failing finance load never delays or breaks the first screen', async () => {
@@ -116,4 +127,25 @@ test('App.tsx uses the parallel loader and no longer awaits finance, CRM and com
   assert.match(app, /await loadActiveCompanyData\(active\.id,/);
   assert.doesNotMatch(app, /await financeService\.hydrateFromCloud\(active\.id\)/);
   assert.doesNotMatch(app, /await hydrateCrmFromCloud\(active\.id\);\s*\n\s*\/\/ Fetch docs/);
+});
+
+test('a second CRM load for the same company while one is running reuses it instead of downloading again', async () => {
+  const leads = deferred();
+  const queried = [];
+  let leadReads = 0;
+  const office = await loadOffice({
+    leadsHydrate: () => { leadReads++; return leads.promise; },
+    tableOutcome: async table => { queried.push(table); return { data: [], error: null }; }
+  });
+  const company = '11111111-1111-4111-8111-111111111111';
+  const first = office.hydrateCrmFromCloud(company);
+  const second = office.hydrateCrmFromCloud(company, () => true);
+  assert.equal(first, second);
+  await tick();
+  assert.equal(leadReads, 1);
+  assert.equal(queried.length, 4);
+  leads.resolve();
+  await first;
+  await office.hydrateCrmFromCloud(company);
+  assert.equal(leadReads, 2, 'a later, separate refresh still fetches fresh data');
 });

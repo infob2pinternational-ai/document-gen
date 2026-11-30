@@ -477,7 +477,26 @@ async function persistOfficeRowDeleted(storageKey: string, table: CrmOfficeTable
  * Supabase and merges into the local cache. A no-op when no cloud session
  * is active. Call once on login and again on company switch, exactly
  * like financeService.hydrateFromCloud(). */
-export async function hydrateCrmFromCloud(companyId?: string, shouldApply = () => true): Promise<void> {
+// One CRM load per company at a time: a second caller (e.g. the background refresher starting while the startup
+// load is still running) waits for the running load instead of downloading everything again. The results are
+// applied if any of the waiting callers still wants them.
+const crmHydrationsInFlight = new Map<string, { promise: Promise<void>; wanted: Array<() => boolean> }>();
+
+export function hydrateCrmFromCloud(companyId?: string, shouldApply = () => true): Promise<void> {
+  const key = companyId || '';
+  const running = crmHydrationsInFlight.get(key);
+  if (running) {
+    running.wanted.push(shouldApply);
+    return running.promise;
+  }
+  const entry = { promise: Promise.resolve(), wanted: [shouldApply] };
+  entry.promise = hydrateCrmFromCloudNow(companyId, () => entry.wanted.some(want => want()))
+    .finally(() => { if (crmHydrationsInFlight.get(key) === entry) crmHydrationsInFlight.delete(key); });
+  crmHydrationsInFlight.set(key, entry);
+  return entry.promise;
+}
+
+async function hydrateCrmFromCloudNow(companyId: string | undefined, shouldApply: () => boolean): Promise<void> {
   // The follow-up/booking/quotation/resource reads do not depend on the leads read, so they are started
   // now and run alongside it instead of waiting for it to finish (one network round trip saved on every
   // load and every 30-second refresh). Their results are still applied after the leads are, as before.

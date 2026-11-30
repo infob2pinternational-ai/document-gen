@@ -2885,7 +2885,7 @@ class FinanceService {
   }
 
   public async getSalesInvoices(companyId?: string): Promise<(Document & { paid_amount: number; balance_amount: number; payment_status: InvoicePaymentStatus })[]> {
-    const allDocs = await dbService.getDocuments();
+    const allDocs = await dbService.getDocuments(companyId);
     const payments = this.getPaymentsReceived(companyId);
     const todayStr = getTodayStr();
 
