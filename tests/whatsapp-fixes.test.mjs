@@ -310,3 +310,16 @@ test('webhook: the 24-hour WhatsApp rule is saved as a plain explanation, and "p
   assert.match(patches[0].body.error_message, /more than 24 hours.*template/);
   assert.equal(patches[1].body.status, 'read');
 });
+
+test('media messages keep their WhatsApp media id so staff can open them in the CRM', async () => {
+  const d = (type, content) => describeInboundMessage(event(type, content).data);
+  assert.deepEqual(d('audio', { mediaId: '1139555442469796', mimeType: 'audio/ogg; codecs=opus' }).media,
+    { id: '1139555442469796', mimeType: 'audio/ogg; codecs=opus', kind: 'audio' });
+  assert.equal(d('image', { mediaId: '22223333444', mimeType: 'image/jpeg' }).media.kind, 'image');
+  assert.equal(d('audio', { mediaId: '../../etc', mimeType: 'audio/ogg' }).media, undefined, 'only real numeric ids are kept');
+  assert.equal(d('text', { text: 'hii' }).media, undefined);
+  const calls = fakeHttps(webhookRoute());
+  await bizylead(request(event('audio', { mediaId: '1139555442469796', mimeType: 'audio/ogg; codecs=opus' })), response());
+  assert.deepEqual(posted(calls, 'whatsapp_messages')[0].body.raw_payload,
+    { media: { id: '1139555442469796', mimeType: 'audio/ogg; codecs=opus', kind: 'audio' } });
+});

@@ -17,6 +17,10 @@
       "destination": "/api/bizylead-webhook"
     },
     {
+      "source": "/api/whatsapp-media",
+      "destination": "/api/whatsapp-media"
+    },
+    {
       "source": "/doc/:id/send-push",
       "destination": "/api/doc?id=:id&action=send-push"
     },
@@ -65,7 +69,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://script.google.com https://script.googleusercontent.com; font-src 'self' data: https://fonts.gstatic.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://script.google.com https://script.googleusercontent.com; font-src 'self' data: https://fonts.gstatic.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
         },
         {
           "key": "Strict-Transport-Security",
