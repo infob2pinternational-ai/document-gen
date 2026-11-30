@@ -397,6 +397,10 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   };
   const staffChoices = assigneeOptions(userEmail, conversations, messages);
   const windowClosed = activeConv && !historyLoading ? replyWindowClosed(messages) : null;
+  // A reply sent from the CRM can race the webhook's "sent from Bizylead" placeholder for the same message;
+  // the real message wins.
+  const realWaIds = new Set(messages.filter(m => !m.raw_payload?.sentFromBizylead && m.wa_message_id).map(m => m.wa_message_id));
+  const visibleMessages = messages.filter(m => !(m.raw_payload?.sentFromBizylead && m.wa_message_id && realWaIds.has(m.wa_message_id)));
 
   const filteredConversations = conversations.filter(c =>
     conversationMatchesFilter(c, listFilter, userEmail) && (
@@ -670,16 +674,16 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                   )}
                   {historyLoading ? (
                     <div role="status" className="wa-empty"><RotateCw size={18} className="animate-spin" /> Loading messages…</div>
-                  ) : messages.length === 0 ? (
+                  ) : visibleMessages.length === 0 ? (
                     <div className="wa-empty">
                       <span className="wa-empty-icon"><MessageCircle size={24} /></span>
                       <strong>No messages yet</strong>
                       <span>No messages yet in this conversation.</span>
                     </div>
                   ) : (
-                    messages.map((msg, index) => {
+                    visibleMessages.map((msg, index) => {
                       const isStaff = msg.sender_type === 'staff';
-                      const prev = messages[index - 1];
+                      const prev = visibleMessages[index - 1];
                       const newDay = !prev || !sameDay(prev.timestamp || prev.created_at, msg.timestamp || msg.created_at);
                       const grouped = !newDay && !!prev && prev.sender_type === msg.sender_type && (prev.sender_email || prev.sender_name) === (msg.sender_email || msg.sender_name);
                       const filePrefix = msg.attachment_name ? `📄 ${msg.attachment_name}` : '';
@@ -704,7 +708,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                                   </span>
                                 </div>
                               )}
-                              {shownText && <p className="wa-text">{shownText}</p>}
+                              {shownText && <p className={`wa-text${msg.raw_payload?.sentFromBizylead ? ' is-placeholder' : ''}`}>{shownText}</p>}
                               {media && <WhatsAppMedia key={msg.id} messageId={msg.id} kind={media.kind} />}
                               {msg.status === 'failed' && (
                                 <span role="status" className="wa-fail-note">
