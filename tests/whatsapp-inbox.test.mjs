@@ -83,8 +83,15 @@ test('a WhatsApp chat becomes a "not called yet" Daily Entry with its latest mes
   assert.deepEqual(entry, {
     company_id: 'c1', entry_date: '2026-12-02', company_name: 'Mohandas Galaxy', contact_person: 'Mohandas Galaxy',
     phone: '9495110271', call_status: 'Not Called Yet', feedback: 'WhatsApp enquiry: 🎤 Voice note',
+    requirements: [], requirement_other: null,
     created_by: 'u1', created_by_email: 'siva@example.com', created_by_name: 'siva'
   });
+  const withServices = inbox.dailyEntryFromChat({ customer_name: 'A', company_name: null, phone: '919000000000' }, [],
+    { companyId: 'c1', entryDate: '2026-12-02', services: ['led_wall_display_rental', 'other', 'led_wall_display_rental'], otherService: '  Stage setup ' });
+  assert.deepEqual(withServices.requirements, ['led_wall_display_rental', 'other']);
+  assert.equal(withServices.requirement_other, 'Stage setup');
+  assert.equal(inbox.dailyEntryFromChat({ customer_name: 'A', phone: '1' }, [], { companyId: 'c1', entryDate: 'd', services: ['brand_promotion'], otherService: 'x' }).requirement_other, null,
+    'an "other" description is only kept when Other is ticked');
   const bare = inbox.dailyEntryFromChat({ customer_name: '', company_name: 'Acme', phone: '919000000000' }, [], { companyId: 'c1', entryDate: '2026-12-02' });
   assert.equal(bare.company_name, 'Acme');
   assert.equal(bare.contact_person, null);

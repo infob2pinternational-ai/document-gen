@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { REQUIREMENT_OPTIONS, requirementLabel, type RequirementKey } from '../../services/fieldVisitService';
+import { DAILY_ENTRY_SERVICES, requirementLabel, type RequirementKey } from '../../services/fieldVisitService';
 import {
   PhoneCall,
   Save,
@@ -30,7 +30,6 @@ import { TELECALLING_STATUSES } from '../../types';
 import { telecallingService, cleanRequirements } from '../../services/telecallingService';
 
 // Services a caller can tick on a Daily Entry. Same B2P list as field visits, without WhatsApp Bulk Messaging.
-const DAILY_ENTRY_SERVICES = REQUIREMENT_OPTIONS.filter(option => option.value !== 'whatsapp_bulk_messaging');
 import { getKolkataToday, formatKolkataDisplayDate } from '../../utils/dateUtils';
 import { ExcelImportModal } from './ExcelImportModal';
 

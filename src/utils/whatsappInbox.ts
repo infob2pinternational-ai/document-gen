@@ -116,7 +116,7 @@ const MEDIA_HINT_TEXT = /\s*\(open Bizylead to view\)/;
 export function dailyEntryFromChat(
   conv: Pick<WhatsAppConversation, 'customer_name' | 'company_name' | 'phone'>,
   messages: Pick<WhatsAppMessage, 'sender_type' | 'text' | 'timestamp' | 'created_at'>[],
-  who: { companyId: string; entryDate: string; userId?: string; userEmail?: string }
+  who: { companyId: string; entryDate: string; userId?: string; userEmail?: string; services?: string[]; otherService?: string }
 ) {
   const latest = messages
     .filter(m => m.sender_type === 'customer' && (m.text || '').trim())
@@ -131,6 +131,8 @@ export function dailyEntryFromChat(
     phone: dailyEntryPhone(conv.phone),
     call_status: 'Not Called Yet' as const,
     feedback: note ? `WhatsApp enquiry: ${note}` : 'WhatsApp enquiry',
+    requirements: [...new Set(who.services || [])],
+    requirement_other: (who.services || []).includes('other') ? (who.otherService || '').trim() || null : null,
     created_by: who.userId || null,
     created_by_email: who.userEmail || null,
     created_by_name: staffLabel(who.userEmail) || null

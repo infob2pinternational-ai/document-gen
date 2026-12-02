@@ -114,11 +114,19 @@ test('a WhatsApp contact can be added to Daily Entry once, without creating a le
  await open(page);
  const add=page.getByRole('button',{name:'Add to Daily Entry',exact:true}).first();
  await add.click();
+ const dialog=page.getByRole('dialog',{name:/Add Draft fixture 1 to Daily Entry/});
+ await expect(dialog).toBeVisible();
+ await dialog.getByLabel('LED Wall Display Rental').check();
+ await dialog.getByLabel('Other / Custom Requirement').check();
+ await dialog.getByLabel('Describe the other service').fill('Stage lighting');
+ await dialog.getByRole('button',{name:'Add to Daily Entry',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
  await expect(page.getByText(/Added to Daily Entry/)).toBeVisible();
  await expect(page.getByText('In Daily Entry',{exact:true})).toBeVisible();
  const saved=await page.evaluate(()=>(window as any).__dailyEntries);
  expect(saved).toHaveLength(1);
- expect(saved[0]).toMatchObject({phone:'0000000000',company_name:'Draft fixture 1',call_status:'Not Called Yet',created_by_email:'synthetic@example.invalid'});
+ expect(saved[0]).toMatchObject({phone:'0000000000',company_name:'Draft fixture 1',call_status:'Not Called Yet',created_by_email:'synthetic@example.invalid',
+  requirements:['led_wall_display_rental','other'],requirement_other:'Stage lighting'});
  await page.getByRole('button',{name:'Open conversation with Draft fixture 2',exact:true}).click();
  await page.getByRole('button',{name:'Open conversation with Draft fixture 1',exact:true}).click();
  await expect(page.getByText('In Daily Entry',{exact:true})).toBeVisible();
