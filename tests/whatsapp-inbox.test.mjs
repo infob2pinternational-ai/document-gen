@@ -65,3 +65,28 @@ test('list and separator day labels', () => {
   assert.ok(inbox.sameDay(at(29, 1), at(29, 23)));
   assert.ok(!inbox.sameDay(at(29), at(28)));
 });
+
+test('a WhatsApp chat becomes a "not called yet" Daily Entry with its latest message as the note', () => {
+  assert.equal(inbox.dailyEntryPhone('919495110271'), '9495110271');
+  assert.equal(inbox.dailyEntryPhone('+91 94951 10271'), '9495110271');
+  assert.equal(inbox.dailyEntryPhone('14155552671'), '14155552671', 'other countries keep their code');
+  const entry = inbox.dailyEntryFromChat(
+    { customer_name: 'Mohandas Galaxy', company_name: null, phone: '919495110271' },
+    [
+      { sender_type: 'customer', text: 'LED wall rate?', timestamp: '2026-11-29T10:00:00Z' },
+      { sender_type: 'staff', text: 'Sure', timestamp: '2026-11-29T11:00:00Z' },
+      { sender_type: 'customer', text: '🎤 Voice note (open Bizylead to view)', timestamp: '2026-11-29T12:00:00Z' },
+      { sender_type: 'customer', text: 'older', timestamp: '2026-11-28T10:00:00Z' },
+    ],
+    { companyId: 'c1', entryDate: '2026-12-02', userId: 'u1', userEmail: 'siva@example.com' }
+  );
+  assert.deepEqual(entry, {
+    company_id: 'c1', entry_date: '2026-12-02', company_name: 'Mohandas Galaxy', contact_person: 'Mohandas Galaxy',
+    phone: '9495110271', call_status: 'Not Called Yet', feedback: 'WhatsApp enquiry: 🎤 Voice note',
+    created_by: 'u1', created_by_email: 'siva@example.com', created_by_name: 'siva'
+  });
+  const bare = inbox.dailyEntryFromChat({ customer_name: '', company_name: 'Acme', phone: '919000000000' }, [], { companyId: 'c1', entryDate: '2026-12-02' });
+  assert.equal(bare.company_name, 'Acme');
+  assert.equal(bare.contact_person, null);
+  assert.equal(bare.feedback, 'WhatsApp enquiry');
+});

@@ -104,3 +104,22 @@ test('replies sent from Bizylead show as placeholders, but never next to the sam
  await expect(feed.getByText('Real reply from the CRM')).toBeVisible();
  await expect(feed.getByText(/Reply sent from Bizylead/)).toHaveCount(1);
 });
+test('a WhatsApp contact can be added to Daily Entry once, without creating a lead',async({page})=>{
+ await page.route(url=>url.pathname.endsWith('/services/telecallingService.ts'),route=>route.fulfill({contentType:'application/javascript',body:`
+  const entries=[];
+  export const telecallingService={
+   async checkDuplicateWarning(companyId,phone){return entries.find(e=>e.phone===phone)||null;},
+   async createEntry(input){const entry={...input,id:'daily-1'};entries.push(entry);window.__dailyEntries=entries;return {success:true,entry};}
+  };`}));
+ await open(page);
+ const add=page.getByRole('button',{name:'Add to Daily Entry',exact:true}).first();
+ await add.click();
+ await expect(page.getByText(/Added to Daily Entry/)).toBeVisible();
+ await expect(page.getByText('In Daily Entry',{exact:true})).toBeVisible();
+ const saved=await page.evaluate(()=>(window as any).__dailyEntries);
+ expect(saved).toHaveLength(1);
+ expect(saved[0]).toMatchObject({phone:'0000000000',company_name:'Draft fixture 1',call_status:'Not Called Yet',created_by_email:'synthetic@example.invalid'});
+ await page.getByRole('button',{name:'Open conversation with Draft fixture 2',exact:true}).click();
+ await page.getByRole('button',{name:'Open conversation with Draft fixture 1',exact:true}).click();
+ await expect(page.getByText('In Daily Entry',{exact:true})).toBeVisible();
+});

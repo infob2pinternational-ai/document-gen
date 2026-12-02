@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import type { WhatsAppConversation, WhatsAppMessage } from '../types';
 import { whatsappService } from '../services/whatsappService';
+import { telecallingService } from '../services/telecallingService';
+import { getKolkataToday } from '../utils/dateUtils';
 import { leadService } from '../services/leadService';
 import { officeService } from '../services/officeService';
 import { normalizeIndianPhone } from '../utils/whatsappShare';
@@ -8,12 +10,12 @@ import { FollowUpModal } from './FollowUpModal';
 import { WhatsAppMedia } from './WhatsAppMedia';
 import { SaveAsLeadModal } from './SaveAsLeadModal';
 import { whatsappDrafts, type WhatsAppDraftScope } from '../services/whatsappDrafts';
-import { conversationMatchesFilter, isResolved, replyWindowClosed, assigneeOptions, staffLabel, initials, avatarHue, listTimeLabel, dayLabel, sameDay, type InboxFilter } from '../utils/whatsappInbox';
+import { conversationMatchesFilter, isResolved, replyWindowClosed, assigneeOptions, staffLabel, dailyEntryPhone, dailyEntryFromChat, initials, avatarHue, listTimeLabel, dayLabel, sameDay, type InboxFilter } from '../utils/whatsappInbox';
 import './WhatsAppInbox.css';
 import {
   Search, Send, Clock, FileText, Eye, Phone, Check, CheckCheck, AlertCircle, ExternalLink, RotateCw, RotateCcw,
   UserPlus, ArrowLeft, X, Plus, MessageCircle, Inbox, UserRound, CheckCircle2, BadgeCheck, CalendarClock,
-  PanelRight, ChevronDown, Zap
+  PanelRight, ChevronDown, Zap, ClipboardList
 } from 'lucide-react';
 
 interface WhatsAppInboxProps {
@@ -154,6 +156,9 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const [listFilter, setListFilter] = useState<InboxFilter>('open');
   const [convSaving, setConvSaving] = useState(false);
+  // The contact's Daily Entry, if they already have one (looked up by phone when the chat opens).
+  const [dailyEntry, setDailyEntry] = useState<{ conversationId: string; date: string; status: string } | null>(null);
+  const [dailyEntrySaving, setDailyEntrySaving] = useState(false);
 
   const isMobile = windowWidth < 768;
   const isTablet = windowWidth >= 768 && windowWidth < 1150;
@@ -370,6 +375,48 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
       console.error('[WhatsAppInbox] Failed to start new chat:', err);
       setStatusFeedback('Failed to start conversation. Please check phone number.');
       setTimeout(() => setStatusFeedback(null), 4000);
+    }
+  };
+
+  const dailyEntryCompany = activeConv?.company_id || companyId;
+  const activeConvIdForEntry = activeConv?.id;
+  const activePhoneForEntry = activeConv?.phone;
+  useEffect(() => {
+    setDailyEntry(null);
+    if (!activeConvIdForEntry || !activePhoneForEntry || !dailyEntryCompany) return;
+    let current = true;
+    telecallingService.checkDuplicateWarning(dailyEntryCompany, dailyEntryPhone(activePhoneForEntry)).then(found => {
+      if (current && found) setDailyEntry({ conversationId: activeConvIdForEntry, date: found.entry_date, status: found.call_status });
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [activeConvIdForEntry, activePhoneForEntry, dailyEntryCompany]);
+  const activeDailyEntry = dailyEntry && dailyEntry.conversationId === activeConv?.id ? dailyEntry : null;
+
+  const addToDailyEntry = async () => {
+    if (!activeConv || !dailyEntryCompany || dailyEntrySaving) return;
+    setDailyEntrySaving(true);
+    try {
+      const conversationId = activeConv.id;
+      const existing = await telecallingService.checkDuplicateWarning(dailyEntryCompany, dailyEntryPhone(activeConv.phone));
+      if (existing) {
+        setDailyEntry({ conversationId, date: existing.entry_date, status: existing.call_status });
+        setStatusFeedback(`Already in Daily Entry (${existing.entry_date}, ${existing.call_status}). Qualify it as a lead from Daily Report.`);
+        return;
+      }
+      const result = await telecallingService.createEntry(dailyEntryFromChat(activeConv, messages, {
+        companyId: dailyEntryCompany, entryDate: getKolkataToday(), userId, userEmail
+      }));
+      if (result.success && result.entry) {
+        setDailyEntry({ conversationId, date: result.entry.entry_date, status: result.entry.call_status });
+        setStatusFeedback('Added to Daily Entry. When it is a real enquiry, use "Qualify as Lead" in Daily Report.');
+      } else {
+        setStatusFeedback(result.error || 'Could not add this contact to Daily Entry. Please try again.');
+      }
+    } catch (error) {
+      setStatusFeedback(error instanceof Error ? error.message : 'Could not add this contact to Daily Entry. Please try again.');
+    } finally {
+      setDailyEntrySaving(false);
+      setTimeout(() => setStatusFeedback(null), 6000);
     }
   };
 
@@ -642,10 +689,14 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                   <span className="wa-tag" style={{ height: 30, fontSize: '0.72rem', padding: '0 0.6rem' }} title="Linked to CRM Lead">
                     <BadgeCheck size={13} /> {activeConv.lead_number || (linkedLead?.lead_number ?? 'Lead linked')}
                   </span>
+                ) : activeDailyEntry ? (
+                  <span className="wa-tag is-green" style={{ height: 30, fontSize: '0.72rem', padding: '0 0.6rem' }} title={`Daily Entry ${activeDailyEntry.date}: ${activeDailyEntry.status}`}>
+                    <ClipboardList size={13} /> In Daily Entry
+                  </span>
                 ) : (
-                  <button type="button" onClick={() => setSaveLeadModalOpen(true)} className="wa-btn wa-btn-sm wa-btn-blue" title="Save this WhatsApp contact as a CRM lead">
-                    <UserPlus size={14} />
-                    <span>Save Lead</span>
+                  <button type="button" onClick={addToDailyEntry} disabled={dailyEntrySaving} className="wa-btn wa-btn-sm wa-btn-blue" title="Add this contact to Daily Entry so the team can call and qualify it">
+                    <ClipboardList size={14} />
+                    <span>{dailyEntrySaving ? 'Adding…' : 'Add to Daily Entry'}</span>
                   </button>
                 )}
                 <button
@@ -878,10 +929,19 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
               </div>
             ) : (
               <div className="wa-card is-dashed">
-                <h4><UserPlus size={14} color="var(--wa-blue)" /> Not in CRM Leads</h4>
-                <p>This WhatsApp contact is not connected to any CRM lead. You decide if and when to register them.</p>
-                <button type="button" onClick={() => setSaveLeadModalOpen(true)} className="wa-btn wa-btn-blue" style={{ width: '100%' }}>
-                  <UserPlus size={14} /> <span>Save as CRM Lead</span>
+                <h4><ClipboardList size={14} color="var(--wa-blue)" /> Not in CRM Leads</h4>
+                {activeDailyEntry ? (
+                  <p>In Daily Entry since {activeDailyEntry.date} ({activeDailyEntry.status}). Use "Qualify as Lead" in Daily Report once it is a real enquiry.</p>
+                ) : (
+                  <>
+                    <p>Add this contact to Daily Entry so the team can call and qualify it. Qualified contacts become leads from Daily Report.</p>
+                    <button type="button" onClick={addToDailyEntry} disabled={dailyEntrySaving} className="wa-btn wa-btn-blue" style={{ width: '100%' }}>
+                      <ClipboardList size={14} /> <span>{dailyEntrySaving ? 'Adding…' : 'Add to Daily Entry'}</span>
+                    </button>
+                  </>
+                )}
+                <button type="button" onClick={() => setSaveLeadModalOpen(true)} className="wa-btn wa-btn-sm" style={{ width: "100%", marginTop: "0.5rem" }} title="Only for clear enquiries: create the CRM lead straight away">
+                  <UserPlus size={13} /> <span>Save directly as lead</span>
                 </button>
               </div>
             )}
