@@ -103,3 +103,36 @@ export function sameDay(a?: string, b?: string): boolean {
   const x = Date.parse(a || ''), y = Date.parse(b || '');
   return Number.isFinite(x) && Number.isFinite(y) && startOfDay(x) === startOfDay(y);
 }
+
+/** Daily Entry keeps Indian numbers as 10 digits; WhatsApp gives them with the 91 country code. */
+export function dailyEntryPhone(phone?: string | null): string {
+  const digits = (phone || '').replace(/\D/g, '');
+  return digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+}
+
+const MEDIA_HINT_TEXT = /\s*\(open Bizylead to view\)/;
+
+/** A Daily Calling entry for a WhatsApp contact: not called yet, with their latest message as the note. */
+export function dailyEntryFromChat(
+  conv: Pick<WhatsAppConversation, 'customer_name' | 'company_name' | 'phone'>,
+  messages: Pick<WhatsAppMessage, 'sender_type' | 'text' | 'timestamp' | 'created_at'>[],
+  who: { companyId: string; entryDate: string; userId?: string; userEmail?: string }
+) {
+  const latest = messages
+    .filter(m => m.sender_type === 'customer' && (m.text || '').trim())
+    .sort((a, b) => (Date.parse(b.timestamp || b.created_at || '') || 0) - (Date.parse(a.timestamp || a.created_at || '') || 0))[0];
+  const note = latest ? latest.text.replace(MEDIA_HINT_TEXT, '').trim().slice(0, 300) : '';
+  const name = (conv.customer_name || '').trim();
+  return {
+    company_id: who.companyId,
+    entry_date: who.entryDate,
+    company_name: (conv.company_name || '').trim() || name || dailyEntryPhone(conv.phone),
+    contact_person: name || null,
+    phone: dailyEntryPhone(conv.phone),
+    call_status: 'Not Called Yet' as const,
+    feedback: note ? `WhatsApp enquiry: ${note}` : 'WhatsApp enquiry',
+    created_by: who.userId || null,
+    created_by_email: who.userEmail || null,
+    created_by_name: staffLabel(who.userEmail) || null
+  };
+}
