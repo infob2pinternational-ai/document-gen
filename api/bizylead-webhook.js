@@ -102,20 +102,32 @@ async function supabaseRest(endpoint, method = 'GET', body = null) {
 // sending, by which time a reply sent from the CRM is already stored under the same id - a placeholder is
 // added to the customer's existing chat. New chats are never created here, so Bizylead campaigns do not
 // fill the inbox. If any lookup fails nothing is written, so a duplicate is never risked.
+// Bizylead sends a message's events within a second of each other ("delivered" and "read" for a reply,
+// or the customer's own message plus its status), each in its own request. So the placeholder is only
+// written once the message has been absent for a moment, and afterwards the newest of any copies that
+// still slipped through in parallel removes itself.
+const pause = ms => (ms > 0 ? new Promise(resolve => setTimeout(resolve, ms)) : Promise.resolve());
+
 async function recordReplySentOutsideCrm(update, status) {
   const id = String(update.id);
-  const existing = await supabaseRest(`whatsapp_messages?wa_message_id=eq.${encodeURIComponent(id)}&select=id&limit=1`);
-  if (!Array.isArray(existing) || existing.length > 0) return;
+  const lookup = `whatsapp_messages?wa_message_id=eq.${encodeURIComponent(id)}`;
+  const isAbsent = async () => {
+    const rows = await supabaseRest(`${lookup}&select=id&limit=1`);
+    return Array.isArray(rows) && rows.length === 0;
+  };
+  if (!await isAbsent()) return;
   const digits = String(update.to).replace(/\D/g, '');
   const phone91 = digits.length === 10 ? '91' + digits : digits;
   if (!/^\d{8,15}$/.test(phone91)) return;
   const convs = await supabaseRest(`whatsapp_conversations?phone=eq.${phone91}&select=id,company_id&limit=1`);
   const conv = Array.isArray(convs) ? convs[0] : null;
   if (!conv?.id || !conv.company_id) return;
+  await pause(Number(process.env.BIZYLEAD_PLACEHOLDER_SETTLE_MS ?? 2500));
+  if (!await isAbsent()) return;
   const seconds = Number(update.timestamp);
   const sentAt = Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000).toISOString() : new Date().toISOString();
   const template = ['marketing', 'utility', 'authentication'].includes(String(update.category || '').toLowerCase());
-  await supabaseRest('whatsapp_messages', 'POST', {
+  const created = await supabaseRest('whatsapp_messages', 'POST', {
     conversation_id: conv.id,
     company_id: conv.company_id,
     wa_message_id: id,
@@ -127,6 +139,14 @@ async function recordReplySentOutsideCrm(update, status) {
     timestamp: sentAt,
     raw_payload: { sentFromBizylead: true }
   });
+  const mine = Array.isArray(created) ? created[0]?.id : null;
+  if (!mine) return;
+  const copies = await supabaseRest(`${lookup}&select=id,created_at,raw_payload&order=created_at.asc,id.asc`);
+  if (!Array.isArray(copies)) return;
+  const keep = copies.find(row => row.raw_payload?.sentFromBizylead !== true) || copies[0];
+  if (keep && keep.id !== mine) {
+    await supabaseRest(`whatsapp_messages?id=eq.${encodeURIComponent(mine)}`, 'DELETE');
+  }
 }
 
 export default async function handler(req, res) {

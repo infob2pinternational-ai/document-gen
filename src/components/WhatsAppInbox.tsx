@@ -400,7 +400,13 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   // A reply sent from the CRM can race the webhook's "sent from Bizylead" placeholder for the same message;
   // the real message wins.
   const realWaIds = new Set(messages.filter(m => !m.raw_payload?.sentFromBizylead && m.wa_message_id).map(m => m.wa_message_id));
-  const visibleMessages = messages.filter(m => !(m.raw_payload?.sentFromBizylead && m.wa_message_id && realWaIds.has(m.wa_message_id)));
+  const placeholderShown = new Set<string>();
+  const visibleMessages = messages.filter(m => {
+    if (!m.raw_payload?.sentFromBizylead || !m.wa_message_id) return true;
+    if (realWaIds.has(m.wa_message_id) || placeholderShown.has(m.wa_message_id)) return false;
+    placeholderShown.add(m.wa_message_id);
+    return true;
+  });
 
   const filteredConversations = conversations.filter(c =>
     conversationMatchesFilter(c, listFilter, userEmail) && (
