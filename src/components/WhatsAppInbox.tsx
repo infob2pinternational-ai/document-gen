@@ -11,7 +11,7 @@ import { FollowUpModal } from './FollowUpModal';
 import { WhatsAppMedia } from './WhatsAppMedia';
 import { SaveAsLeadModal } from './SaveAsLeadModal';
 import { whatsappDrafts, type WhatsAppDraftScope } from '../services/whatsappDrafts';
-import { conversationMatchesFilter, isResolved, replyWindowClosed, assigneeOptions, staffLabel, dailyEntryPhone, dailyEntryFromChat, initials, avatarHue, listTimeLabel, dayLabel, sameDay, type InboxFilter } from '../utils/whatsappInbox';
+import { conversationMatchesFilter, isResolved, replyWindowClosed, assigneeOptions, staffLabel, dailyEntryPhone, dailyEntryFromChat, initials, avatarHue, listTimeLabel, dayLabel, sameDay, withoutMediaHint, type InboxFilter } from '../utils/whatsappInbox';
 import './WhatsAppInbox.css';
 import {
   Search, Send, Clock, FileText, Eye, Phone, Check, CheckCheck, AlertCircle, ExternalLink, RotateCw, RotateCcw,
@@ -618,7 +618,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                         <div className="wa-row-bottom">
                           <p className="wa-row-preview">
                             {c.company_name && <span className="wa-row-company">{c.company_name} · </span>}
-                            {c.last_message}
+                            {withoutMediaHint(c.last_message)}
                           </p>
                           {unread && <span className="wa-unread" aria-label={`${c.unread_count} unread`}>{c.unread_count}</span>}
                         </div>
@@ -985,7 +985,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                 <X size={18} />
               </button>
             </div>
-            {(() => { const latest = activeConv ? ([...messages].reverse().find(m => m.sender_type === 'customer' && m.text)?.text || '').replace(/\s*\(open Bizylead to view\)/, '') : ''; return latest ? (
+            {(() => { const latest = activeConv ? withoutMediaHint([...messages].reverse().find(m => m.sender_type === 'customer' && m.text)?.text) : ''; return latest ? (
               <p className="wa-daily-latest">Latest message: “{latest.slice(0, 160)}”</p>
             ) : null; })()}
             <fieldset className="wa-services">
