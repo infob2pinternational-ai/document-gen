@@ -66,6 +66,13 @@ test('list and separator day labels', () => {
   assert.ok(!inbox.sameDay(at(29), at(28)));
 });
 
+test('list previews drop the old "open Bizylead" hint', () => {
+  assert.equal(inbox.withoutMediaHint('🎤 Voice note (open Bizylead to view)'), '🎤 Voice note');
+  assert.equal(inbox.withoutMediaHint('📷 Photo (open Bizylead to view)'), '📷 Photo');
+  assert.equal(inbox.withoutMediaHint('Hello'), 'Hello');
+  assert.equal(inbox.withoutMediaHint(null), '');
+});
+
 test('a WhatsApp chat becomes a "not called yet" Daily Entry with its latest message as the note', () => {
   assert.equal(inbox.dailyEntryPhone('919495110271'), '9495110271');
   assert.equal(inbox.dailyEntryPhone('+91 94951 10271'), '9495110271');

@@ -112,6 +112,11 @@ export function dailyEntryPhone(phone?: string | null): string {
 
 const MEDIA_HINT_TEXT = /\s*\(open Bizylead to view\)/;
 
+/** Photos and voice notes now open in the CRM, so drop the old "(open Bizylead to view)" hint from previews. */
+export function withoutMediaHint(text?: string | null): string {
+  return (text || '').replace(MEDIA_HINT_TEXT, '');
+}
+
 /** A Daily Calling entry for a WhatsApp contact: not called yet, with their latest message as the note. */
 export function dailyEntryFromChat(
   conv: Pick<WhatsAppConversation, 'customer_name' | 'company_name' | 'phone'>,
