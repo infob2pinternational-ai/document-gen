@@ -55,6 +55,9 @@ export const LEGACY_REQUIREMENT_LABELS: Record<string, string> = {
 };
 
 /** The label for any requirement key this app has ever stored: current, legacy, or (defensively) unknown. */
+/** The services offered on Daily Calling entries (WhatsApp Bulk Messaging is a field-visit-only option). */
+export const DAILY_ENTRY_SERVICES = REQUIREMENT_OPTIONS.filter(option => option.value !== 'whatsapp_bulk_messaging');
+
 export function requirementLabel(key: string): string {
   return REQUIREMENT_OPTIONS.find(option => option.value === key)?.label || LEGACY_REQUIREMENT_LABELS[key] || key;
 }

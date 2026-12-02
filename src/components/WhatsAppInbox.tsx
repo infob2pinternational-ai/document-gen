@@ -3,6 +3,7 @@ import type { WhatsAppConversation, WhatsAppMessage } from '../types';
 import { whatsappService } from '../services/whatsappService';
 import { telecallingService } from '../services/telecallingService';
 import { getKolkataToday } from '../utils/dateUtils';
+import { DAILY_ENTRY_SERVICES } from '../services/fieldVisitService';
 import { leadService } from '../services/leadService';
 import { officeService } from '../services/officeService';
 import { normalizeIndianPhone } from '../utils/whatsappShare';
@@ -159,6 +160,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   // The contact's Daily Entry, if they already have one (looked up by phone when the chat opens).
   const [dailyEntry, setDailyEntry] = useState<{ conversationId: string; date: string; status: string } | null>(null);
   const [dailyEntrySaving, setDailyEntrySaving] = useState(false);
+  const [dailyEntryForm, setDailyEntryForm] = useState<{ services: string[]; other: string } | null>(null);
 
   const isMobile = windowWidth < 768;
   const isTablet = windowWidth >= 768 && windowWidth < 1150;
@@ -392,22 +394,40 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   }, [activeConvIdForEntry, activePhoneForEntry, dailyEntryCompany]);
   const activeDailyEntry = dailyEntry && dailyEntry.conversationId === activeConv?.id ? dailyEntry : null;
 
+  // Step 1: if the number is already in Daily Entry say so; otherwise ask which services they want.
   const addToDailyEntry = async () => {
     if (!activeConv || !dailyEntryCompany || dailyEntrySaving) return;
     setDailyEntrySaving(true);
     try {
-      const conversationId = activeConv.id;
       const existing = await telecallingService.checkDuplicateWarning(dailyEntryCompany, dailyEntryPhone(activeConv.phone));
       if (existing) {
-        setDailyEntry({ conversationId, date: existing.entry_date, status: existing.call_status });
+        setDailyEntry({ conversationId: activeConv.id, date: existing.entry_date, status: existing.call_status });
         setStatusFeedback(`Already in Daily Entry (${existing.entry_date}, ${existing.call_status}). Qualify it as a lead from Daily Report.`);
+        setTimeout(() => setStatusFeedback(null), 6000);
         return;
       }
+      setDailyEntryForm({ services: [], other: '' });
+    } catch (error) {
+      setStatusFeedback(error instanceof Error ? error.message : 'Could not check Daily Entry. Please try again.');
+      setTimeout(() => setStatusFeedback(null), 6000);
+    } finally {
+      setDailyEntrySaving(false);
+    }
+  };
+
+  // Step 2: save the entry with the ticked services.
+  const saveDailyEntry = async () => {
+    if (!activeConv || !dailyEntryCompany || !dailyEntryForm || dailyEntrySaving) return;
+    setDailyEntrySaving(true);
+    try {
+      const conversationId = activeConv.id;
       const result = await telecallingService.createEntry(dailyEntryFromChat(activeConv, messages, {
-        companyId: dailyEntryCompany, entryDate: getKolkataToday(), userId, userEmail
+        companyId: dailyEntryCompany, entryDate: getKolkataToday(), userId, userEmail,
+        services: dailyEntryForm.services, otherService: dailyEntryForm.other
       }));
       if (result.success && result.entry) {
         setDailyEntry({ conversationId, date: result.entry.entry_date, status: result.entry.call_status });
+        setDailyEntryForm(null);
         setStatusFeedback('Added to Daily Entry. When it is a real enquiry, use "Qualify as Lead" in Daily Report.');
       } else {
         setStatusFeedback(result.error || 'Could not add this contact to Daily Entry. Please try again.');
@@ -419,6 +439,10 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
       setTimeout(() => setStatusFeedback(null), 6000);
     }
   };
+
+  const toggleDailyEntryService = (key: string) => setDailyEntryForm(form => form && ({
+    ...form, services: form.services.includes(key) ? form.services.filter(k => k !== key) : [...form.services, key]
+  }));
 
   const changeConversation = async (patch: { assigned_staff_email?: string | null; status?: 'open' | 'resolved' }) => {
     if (!activeConv || convSaving) return;
@@ -948,6 +972,47 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
           </aside>
         )}
       </div>
+
+      {dailyEntryForm && activeConv && (
+        <div className="wa-modal-backdrop" onClick={event => { if (event.target === event.currentTarget && !dailyEntrySaving) setDailyEntryForm(null); }}>
+          <div className="wa-modal" role="dialog" aria-modal="true" aria-labelledby="wa-daily-entry-title" style={{ maxWidth: 520 }}>
+            <div className="wa-modal-head">
+              <span className="wa-brand-mark" aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10 }}><ClipboardList size={18} /></span>
+              <h3 id="wa-daily-entry-title">Add {activeConv.customer_name} to Daily Entry</h3>
+              <button type="button" className="wa-icon-btn" onClick={() => setDailyEntryForm(null)} disabled={dailyEntrySaving} aria-label="Close" title="Close">
+                <X size={18} />
+              </button>
+            </div>
+            {(() => { const latest = activeConv ? ([...messages].reverse().find(m => m.sender_type === 'customer' && m.text)?.text || '').replace(/\s*\(open Bizylead to view\)/, '') : ''; return latest ? (
+              <p className="wa-daily-latest">Latest message: “{latest.slice(0, 160)}”</p>
+            ) : null; })()}
+            <fieldset className="wa-services">
+              <legend>Which services are they asking for? <span>(optional)</span></legend>
+              <div className="wa-services-grid">
+                {DAILY_ENTRY_SERVICES.map(option => (
+                  <label key={option.value} className={`wa-service${dailyEntryForm.services.includes(option.value) ? ' is-on' : ''}`}>
+                    <input type="checkbox" checked={dailyEntryForm.services.includes(option.value)} onChange={() => toggleDailyEntryService(option.value)} />
+                    <span>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+              {dailyEntryForm.services.includes('other') && (
+                <div className="wa-field" style={{ marginTop: '0.6rem' }}>
+                  <label htmlFor="wa-daily-other">Describe the other service</label>
+                  <input id="wa-daily-other" type="text" value={dailyEntryForm.other} maxLength={200}
+                    onChange={event => { const other = event.target.value; setDailyEntryForm(form => form && ({ ...form, other })); }} />
+                </div>
+              )}
+            </fieldset>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
+              <button type="button" className="wa-btn" onClick={() => setDailyEntryForm(null)} disabled={dailyEntrySaving}>Cancel</button>
+              <button type="button" className="wa-btn wa-btn-primary" onClick={saveDailyEntry} disabled={dailyEntrySaving}>
+                {dailyEntrySaving ? 'Adding…' : 'Add to Daily Entry'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {newChatModalOpen && (
         <div className="wa-modal-backdrop" onClick={event => { if (event.target === event.currentTarget) setNewChatModalOpen(false); }}>

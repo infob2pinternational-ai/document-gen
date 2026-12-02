@@ -28,6 +28,7 @@ import { TELECALLING_STATUSES, isUnresolvedStatus } from '../../types';
 import { telecallingService } from '../../services/telecallingService';
 import { leadService } from '../../services/leadService';
 import { officeService } from '../../services/officeService';
+import { requirementLabel } from '../../services/fieldVisitService';
 import { metricsService } from '../../services/metricsService';
 import { getKolkataToday, formatKolkataDisplayDate } from '../../utils/dateUtils';
 import { 
@@ -1319,7 +1320,19 @@ export const TelecallingDailyReport: React.FC<TelecallingDailyReportProps> = ({
                             </span>
                           </td>
                           <td style={{ padding: '8px 10px', color: '#475569', maxWidth: '280px' }}>
-                            {e.feedback || '—'}
+                            {(e.requirements?.length || e.requirement_other) ? (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: e.feedback ? 4 : 0 }} aria-label="Services needed">
+                                {(e.requirements || []).map(key => (
+                                  <span key={key} style={{ fontSize: '0.68rem', fontWeight: 600, color: '#1d4ed8', background: '#eff6ff', borderRadius: 4, padding: '1px 6px' }}>
+                                    {key === 'other' && e.requirement_other ? e.requirement_other : requirementLabel(key)}
+                                  </span>
+                                ))}
+                                {e.requirement_other && !(e.requirements || []).includes('other') && (
+                                  <span style={{ fontSize: '0.68rem', fontWeight: 600, color: '#1d4ed8', background: '#eff6ff', borderRadius: 4, padding: '1px 6px' }}>{e.requirement_other}</span>
+                                )}
+                              </div>
+                            ) : null}
+                            {e.feedback || ((e.requirements?.length || e.requirement_other) ? null : '—')}
                           </td>
                           <td style={{ padding: '8px 10px', fontSize: '0.8rem', color: '#64748b' }}>
                             {e.created_by_name || e.created_by_email?.split('@')[0] || 'Staff'}
