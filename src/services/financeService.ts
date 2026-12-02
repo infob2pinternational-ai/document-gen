@@ -1330,7 +1330,10 @@ class FinanceService {
           group_id: 'ag-1000',
           group_name: 'Current Assets / Bank Accounts',
           type: 'asset',
-          opening_balance: round2(Number(data.opening_balance) || 0),
+          // The opening balance is posted below as a journal entry (bank Dr / Owner Capital Cr).
+          // Also storing it on the ledger account counted it twice in the trial balance and
+          // balance sheet, so the ledger account starts at zero and the journal carries the money.
+          opening_balance: 0,
           is_system: false
         }, userEmail);
         headId = newHead.id;
