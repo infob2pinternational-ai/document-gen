@@ -98,11 +98,5 @@
     "api/doc.js": {
       "includeFiles": "dist/billing/index.html"
     }
-  },
-  "crons": [
-    {
-      "path": "/api/detailed-staff-report?action=cron",
-      "schedule": "30 14 * * *"
-    }
-  ]
+  }
 }
