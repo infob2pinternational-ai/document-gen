@@ -96,7 +96,8 @@ test('replies sent from Bizylead show as placeholders, but never next to the sam
   localStorage.setItem('docgen_whatsapp_messages',JSON.stringify({[conversation]:[
    row('e1000000-0000-4000-a000-000000000001','wamid.SAME','Real reply from the CRM',false,'2026-10-14T00:00:00Z'),
    row('e1000000-0000-4000-a000-000000000002','wamid.SAME','Reply sent from Bizylead (text not available in the CRM)',true,'2026-10-14T00:00:01Z'),
-   row('e1000000-0000-4000-a000-000000000003','wamid.OTHER','Reply sent from Bizylead (text not available in the CRM)',true,'2026-10-14T00:01:00Z')]}));
+   row('e1000000-0000-4000-a000-000000000003','wamid.OTHER','Reply sent from Bizylead (text not available in the CRM)',true,'2026-10-14T00:01:00Z'),
+   row('e1000000-0000-4000-a000-000000000004','wamid.OTHER','Reply sent from Bizylead (text not available in the CRM)',true,'2026-10-14T00:01:01Z')]}));
  },{conversation,company});
  await open(page);
  const feed=page.getByTestId('whatsapp-message-feed');

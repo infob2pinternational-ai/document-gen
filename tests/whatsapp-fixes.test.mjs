@@ -55,6 +55,7 @@ beforeEach(() => {
   process.env.SUPABASE_URL = 'https://test.invalid';
   process.env.SUPABASE_ANON_KEY = 'test-public-key';
   for (const key of ['SUPABASE_SERVICE_ROLE_KEY', 'BIZYLEAD_WEBHOOK_SECRET', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET']) delete process.env[key];
+  process.env.BIZYLEAD_PLACEHOLDER_SETTLE_MS = '0';
   mock.method(console, 'error', () => {});
   mock.method(console, 'warn', () => {});
   mock.method(console, 'log', () => {});
@@ -375,4 +376,43 @@ test('webhook: a campaign or template sent from Bizylead is labelled as a templa
   const calls = fakeHttps(statusRoute());
   await bizylead(request(outgoingStatus('delivered', { pricing: { category: 'marketing' } })), response());
   assert.match(posted(calls, 'whatsapp_messages')[0].body.text, /^Template message sent from Bizylead/);
+});
+
+test('webhook: a message that turns up while the placeholder waits gets no placeholder', async () => {
+  let lookups = 0;
+  const calls = fakeHttps(call => {
+    if (call.url.includes('/whatsapp_messages?wa_message_id=eq.') && call.method === 'GET') return { json: lookups++ === 0 ? [] : [{ id: 'customer-voice-note' }] };
+    return statusRoute()(call);
+  });
+  await bizylead(request(outgoingStatus('read')), response());
+  assert.equal(posted(calls, 'whatsapp_messages').length, 0);
+});
+
+test('webhook: of two placeholders written in parallel, or one next to the real message, only one stays', async () => {
+  for (const copies of [
+    [{ id: 'earlier-placeholder', raw_payload: { sentFromBizylead: true } }, { id: 'msg-9', raw_payload: { sentFromBizylead: true } }],
+    [{ id: 'msg-9', raw_payload: { sentFromBizylead: true } }, { id: 'real-message', raw_payload: null }],
+  ]) {
+    let lookups = 0;
+    const calls = fakeHttps(call => {
+      if (call.url.includes('/whatsapp_messages?wa_message_id=eq.') && call.method === 'GET') return { json: lookups++ < 2 ? [] : copies };
+      return statusRoute()(call);
+    });
+    await bizylead(request(outgoingStatus('delivered')), response());
+    const deleted = calls.filter(c => c.method === 'DELETE');
+    assert.equal(deleted.length, 1);
+    assert.match(deleted[0].url, /whatsapp_messages\?id=eq\.msg-9$/);
+    mock.restoreAll();
+    mock.method(console, 'error', () => {}); mock.method(console, 'warn', () => {}); mock.method(console, 'log', () => {});
+  }
+});
+
+test('webhook: the first placeholder for a message is kept', async () => {
+  let lookups = 0;
+  const calls = fakeHttps(call => {
+    if (call.url.includes('/whatsapp_messages?wa_message_id=eq.') && call.method === 'GET') return { json: lookups++ < 2 ? [] : [{ id: 'msg-9', raw_payload: { sentFromBizylead: true } }, { id: 'later', raw_payload: { sentFromBizylead: true } }] };
+    return statusRoute()(call);
+  });
+  await bizylead(request(outgoingStatus('delivered')), response());
+  assert.equal(calls.filter(c => c.method === 'DELETE').length, 0);
 });
