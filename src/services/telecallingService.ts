@@ -278,6 +278,8 @@ class TelecallingService {
           email: row.email,
           call_status: row.call_status,
           feedback: row.feedback,
+          requirements: Array.isArray(row.requirements) ? row.requirements : [],
+          requirement_other: row.requirement_other ?? null,
           created_by: row.created_by,
           created_by_email: row.created_by_email,
           created_by_name: row.created_by_name,

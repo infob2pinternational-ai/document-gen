@@ -59,3 +59,23 @@ test('a new entry is saved with its services and the other-text', async () => {
   assert.deepEqual(inserted[0].requirements, ['digital_marketing', 'other']);
   assert.equal(inserted[0].requirement_other, 'Radio jingles');
 });
+
+test('Daily Entry and Daily Report receive the services saved on each entry', async () => {
+  const rows = [
+    { id: 'e1', company_id: 'c1', entry_date: '2026-12-02', company_name: 'A', phone: '1', call_status: 'Not Called Yet',
+      requirements: ['led_wall_display_rental', 'other'], requirement_other: 'Stage setup', queue: [] },
+    { id: 'e2', company_id: 'c1', entry_date: '2026-12-02', company_name: 'B', phone: '2', call_status: 'Connected', requirements: null, requirement_other: null, queue: null },
+  ];
+  const original = globalThis.__tcSupabase.from;
+  globalThis.__tcSupabase.from = () => {
+    const query = { select: () => query, eq: () => query, or: () => query, order: () => query,
+      then: (resolve, reject) => Promise.resolve({ data: rows, error: null }).then(resolve, reject) };
+    return query;
+  };
+  try {
+    const entries = await telecallingService.getEntriesForDate('c1', '2026-12-02');
+    assert.deepEqual(entries.map(e => [e.requirements, e.requirement_other]), [[['led_wall_display_rental', 'other'], 'Stage setup'], [[], null]]);
+  } finally {
+    globalThis.__tcSupabase.from = original;
+  }
+});

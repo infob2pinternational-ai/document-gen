@@ -380,7 +380,9 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
     }
   };
 
-  const dailyEntryCompany = activeConv?.company_id || companyId;
+  // Entries go to the company profile the user is working in, so they appear in that profile's Daily Entry
+  // (one WhatsApp number serves every profile, so the chat's own company can be a different one).
+  const dailyEntryCompany = companyId || activeConv?.company_id;
   const activeConvIdForEntry = activeConv?.id;
   const activePhoneForEntry = activeConv?.phone;
   useEffect(() => {
