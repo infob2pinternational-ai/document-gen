@@ -118,6 +118,12 @@ function App() {
   // Profiles & Loading States
   const [profiles, setProfiles] = useState<CompanyProfile[]>([]);
   const [activeProfile, setActiveProfile] = useState<CompanyProfile | null>(null);
+
+  // A company profile without a GSTIN is not GST-registered: finance hides
+  // its GST screens, columns and fields while that company is active.
+  useEffect(() => {
+    financeService.setGstRegistered(activeProfile ? !!activeProfile.gstin?.trim() : true);
+  }, [activeProfile?.id, activeProfile?.gstin]);
   const [profilesLoading, setProfilesLoading] = useState(true);
   const hasLoadedInitialProfilesRef = React.useRef(false);
 
@@ -2152,7 +2158,17 @@ function App() {
 
             {(currentTab === 'gst-tax' || currentTab === 'finance-gst') && (
               hasFinanceAccess ? (
-                <GSTComplianceCenter />
+                activeProfile && !activeProfile.gstin?.trim() ? (
+                  <div className="glass-panel" style={{ padding: '1.5rem', maxWidth: '640px' }}>
+                    <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem' }}>GST is not used for {activeProfile.name}</h2>
+                    <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
+                      This company has no GSTIN in its profile, so it has no GST returns. Switch to a GST-registered company to see GST,
+                      or add the GSTIN in Settings → Company Profile if this company registers for GST.
+                    </p>
+                  </div>
+                ) : (
+                  <GSTComplianceCenter />
+                )
               ) : (
                 <AccessRestricted
                   currentRole={simulatedRole}

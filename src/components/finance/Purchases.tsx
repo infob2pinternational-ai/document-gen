@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { Purchase, PurchaseStatus, SupplierPayment, AccountsPayableSummary } from '../../types';
 import { financeService } from '../../services/financeService';
+import { useGstRegistered } from './useGstRegistered';
 import { PurchaseModal } from './PurchaseModal';
 import { RecordSupplierPaymentModal } from './RecordSupplierPaymentModal';
 import { SupplierLedgerModal } from './SupplierLedgerModal';
@@ -26,6 +27,7 @@ export const Purchases: React.FC<PurchasesProps> = ({
   userEmail = 'accounts@b2p.com'
 }) => {
   const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const gstRegistered = useGstRegistered();
   const [supplierPayments, setSupplierPayments] = useState<SupplierPayment[]>([]);
   const [apSummary, setApSummary] = useState<AccountsPayableSummary | null>(null);
   const [activeTab, setActiveTab] = useState<'bills' | 'payables' | 'payments'>('bills');
@@ -377,7 +379,7 @@ export const Purchases: React.FC<PurchasesProps> = ({
                   <th style={{ padding: '0.65rem 1rem' }}>Date</th>
                   <th style={{ padding: '0.65rem 1rem' }}>Due Date</th>
                   <th style={{ padding: '0.65rem 1rem', textAlign: 'right' }}>Taxable (₹)</th>
-                  <th style={{ padding: '0.65rem 1rem', textAlign: 'right' }}>GST (₹)</th>
+                  {gstRegistered && <th style={{ padding: '0.65rem 1rem', textAlign: 'right' }}>GST (₹)</th>}
                   <th style={{ padding: '0.65rem 1rem', textAlign: 'right' }}>Total (₹)</th>
                   <th style={{ padding: '0.65rem 1rem', textAlign: 'right' }}>Balance (₹)</th>
                   <th style={{ padding: '0.65rem 1rem', textAlign: 'center' }}>Status</th>
@@ -405,9 +407,11 @@ export const Purchases: React.FC<PurchasesProps> = ({
                       <td className="mono" style={{ padding: '0.65rem 1rem', textAlign: 'right' }}>
                         ₹ {p.taxable_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
-                      <td className="mono" style={{ padding: '0.65rem 1rem', textAlign: 'right' }}>
-                        ₹ {p.total_gst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </td>
+                      {gstRegistered && (
+                        <td className="mono" style={{ padding: '0.65rem 1rem', textAlign: 'right' }}>
+                          ₹ {p.total_gst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                      )}
                       <td className="mono" style={{ padding: '0.65rem 1rem', textAlign: 'right', fontWeight: 700 }}>
                         ₹ {p.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
@@ -467,7 +471,7 @@ export const Purchases: React.FC<PurchasesProps> = ({
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={11} style={{ padding: '2.5rem 1rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                    <td colSpan={gstRegistered ? 11 : 10} style={{ padding: '2.5rem 1rem', textAlign: 'center', color: 'var(--text-muted)' }}>
                       No purchase bills found matching the current filter.
                     </td>
                   </tr>

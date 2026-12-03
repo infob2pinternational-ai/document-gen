@@ -19,6 +19,7 @@ import type {
   UserRole
 } from '../../types';
 import { financeService } from '../../services/financeService';
+import { useGstRegistered } from './useGstRegistered';
 import { AccessRestricted } from './AccessRestricted';
 
 interface FinancialReportsProps {
@@ -30,6 +31,7 @@ export const FinancialReports: React.FC<FinancialReportsProps> = ({
   userEmail = 'accounts@b2p.com',
   userRole = 'accounts'
 }) => {
+  const gstRegistered = useGstRegistered();
   const [activeTab, setActiveTab] = useState<'balancesheet' | 'trialbalance' | 'cashflow' | 'aging' | 'locks' | 'yearend' | 'audit'>('balancesheet');
   const [balanceSheet, setBalanceSheet] = useState<BalanceSheetReport | null>(null);
   const [trialBalance, setTrialBalance] = useState<{ items: TrialBalanceItem[]; total_debits: number; total_credits: number; is_balanced: boolean; difference: number } | null>(null);
@@ -259,10 +261,12 @@ export const FinancialReports: React.FC<FinancialReportsProps> = ({
                       <span>Sundry Debtors (A/R)</span>
                       <span className="mono" style={{ fontWeight: 600, color: '#0f172a' }}>₹ {balanceSheet.assets.sundry_debtors.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>Input GST Credit Balance</span>
-                      <span className="mono" style={{ fontWeight: 600, color: '#0f172a' }}>₹ {balanceSheet.assets.input_gst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                    </div>
+                    {(gstRegistered || balanceSheet.assets.input_gst !== 0) && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>Input GST Credit Balance</span>
+                        <span className="mono" style={{ fontWeight: 600, color: '#0f172a' }}>₹ {balanceSheet.assets.input_gst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -305,10 +309,12 @@ export const FinancialReports: React.FC<FinancialReportsProps> = ({
                       <span>Sundry Creditors (A/P)</span>
                       <span className="mono" style={{ fontWeight: 600, color: '#0f172a' }}>₹ {balanceSheet.liabilities.sundry_creditors.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>Output GST Liability</span>
-                      <span className="mono" style={{ fontWeight: 600, color: '#0f172a' }}>₹ {balanceSheet.liabilities.output_gst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                    </div>
+                    {(gstRegistered || balanceSheet.liabilities.output_gst !== 0) && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>Output GST Liability</span>
+                        <span className="mono" style={{ fontWeight: 600, color: '#0f172a' }}>₹ {balanceSheet.liabilities.output_gst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span>Vehicle Equipment Financing</span>
                       <span className="mono" style={{ fontWeight: 600, color: '#0f172a' }}>₹ {balanceSheet.liabilities.short_term_loans.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>

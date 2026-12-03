@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Check, Wallet, Calendar, Tag, Building2, Landmark, Hash } from 'lucide-react';
 import type { Expense, ExpenseCategory, PaymentMode } from '../../types';
 import { financeService } from '../../services/financeService';
+import { useGstRegistered } from './useGstRegistered';
 
 interface ExpenseModalProps {
   initialExpense?: Expense | null;
@@ -37,6 +38,7 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
   const [payeeName, setPayeeName] = useState(initialExpense?.payee_name || '');
   const [amount, setAmount] = useState<number>(initialExpense?.amount || 0);
   const [gstAmount, setGstAmount] = useState<number>(initialExpense?.gst_amount || 0);
+  const gstRegistered = useGstRegistered();
   const [paymentMode, setPaymentMode] = useState<PaymentMode>(initialExpense?.payment_mode || 'cash');
   const [referenceNumber, setReferenceNumber] = useState(initialExpense?.reference_number || '');
   const [bankAccount, setBankAccount] = useState(initialExpense?.bank_cash_account || 'Federal Bank Current A/c');
@@ -66,7 +68,9 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
         description: description.trim(),
         payee_name: payeeName.trim(),
         amount: Number(amount),
-        gst_amount: Number(gstAmount) || 0,
+        // A company that is not GST-registered cannot claim GST back: the
+        // whole amount is the expense.
+        gst_amount: gstRegistered ? (Number(gstAmount) || 0) : 0,
         payment_mode: paymentMode,
         reference_number: referenceNumber.trim() || undefined,
         bank_cash_account: bankAccount,
@@ -214,6 +218,7 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
 
           {/* GST Component & Payment Mode */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
+            {gstRegistered && (
             <div>
               <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.35rem' }}>
                 GST Amount Included (₹)
@@ -229,6 +234,7 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
               />
               <span style={{ fontSize: '0.675rem', color: '#94a3b8' }}>For Input Tax Credit (ITC) tracking</span>
             </div>
+            )}
 
             <div>
               <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.35rem' }}>

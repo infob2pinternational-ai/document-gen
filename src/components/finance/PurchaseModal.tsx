@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Check, ShoppingCart, Plus, Trash2, AlertCircle } from 'lucide-react';
 import type { Purchase, PurchaseItem, Supplier, AccountHead } from '../../types';
 import { financeService } from '../../services/financeService';
+import { useGstRegistered } from './useGstRegistered';
 import { taxEngine } from '../../services/taxEngine';
 
 interface PurchaseModalProps {
@@ -27,6 +28,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
   const [paymentTerms, setPaymentTerms] = useState(initialPurchase?.payment_terms || '30 Days Net');
   const [notes, setNotes] = useState(initialPurchase?.notes || '');
   const [error, setError] = useState('');
+  const gstRegistered = useGstRegistered();
 
   // Line items state
   const [items, setItems] = useState<PurchaseItem[]>(
@@ -78,7 +80,9 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
     const rate = Number(item.rate) || 0;
     const discount = Number(item.discount) || 0;
     const taxable = Math.max(0, (qty * rate) - discount);
-    const gstRate = Number(item.gst_percentage) || 0;
+    // Not GST-registered: no GST is claimed, so the bill is recorded at its
+    // full amount (enter rates including any GST the supplier charged).
+    const gstRate = gstRegistered ? (Number(item.gst_percentage) || 0) : 0;
 
     const taxRes = taxEngine.calculateTax({
       taxableValue: taxable,
@@ -156,12 +160,15 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
     setItems(items.filter((_, idx) => idx !== index));
   };
 
-  const totalTaxable = items.reduce((sum, i) => sum + (Number(i.taxable_amount) || 0), 0);
-  const totalCgst = items.reduce((sum, i) => sum + (Number(i.cgst) || 0), 0);
-  const totalSgst = items.reduce((sum, i) => sum + (Number(i.sgst) || 0), 0);
-  const totalIgst = items.reduce((sum, i) => sum + (Number(i.igst) || 0), 0);
+  const effectiveItems = gstRegistered
+    ? items
+    : items.map(i => recalculateItem({ ...i, gst_percentage: 0 }, pos));
+  const totalTaxable = effectiveItems.reduce((sum, i) => sum + (Number(i.taxable_amount) || 0), 0);
+  const totalCgst = effectiveItems.reduce((sum, i) => sum + (Number(i.cgst) || 0), 0);
+  const totalSgst = effectiveItems.reduce((sum, i) => sum + (Number(i.sgst) || 0), 0);
+  const totalIgst = effectiveItems.reduce((sum, i) => sum + (Number(i.igst) || 0), 0);
   const totalTax = totalCgst + totalSgst + totalIgst;
-  const grandTotal = items.reduce((sum, i) => sum + (Number(i.total_amount) || 0), 0);
+  const grandTotal = effectiveItems.reduce((sum, i) => sum + (Number(i.total_amount) || 0), 0);
 
   const handleSubmit = async (action: 'draft' | 'post') => {
     setError('');
@@ -192,7 +199,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
         due_date: dueDate,
         place_of_supply: pos,
         payment_terms: paymentTerms,
-        items,
+        items: effectiveItems,
         taxable_value: totalTaxable,
         total_cgst: totalCgst,
         total_sgst: totalSgst,
@@ -355,7 +362,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                     <th style={{ padding: '0.5rem 0.5rem', width: '70px' }}>Qty</th>
                     <th style={{ padding: '0.5rem 0.5rem', width: '90px' }}>Rate (₹)</th>
                     <th style={{ padding: '0.5rem 0.5rem', width: '80px' }}>Taxable (₹)</th>
-                    <th style={{ padding: '0.5rem 0.5rem', width: '85px' }}>GST %</th>
+                    {gstRegistered && <th style={{ padding: '0.5rem 0.5rem', width: '85px' }}>GST %</th>}
                     <th style={{ padding: '0.5rem 0.5rem', width: '90px', textAlign: 'right' }}>Total (₹)</th>
                     <th style={{ padding: '0.5rem 0.5rem', width: '40px' }}></th>
                   </tr>
@@ -409,6 +416,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                       <td className="mono" style={{ padding: '0.5rem 0.5rem', fontWeight: 600 }}>
                         ₹ {item.taxable_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
+                      {gstRegistered && (
                       <td style={{ padding: '0.5rem 0.5rem' }}>
                         <select
                           value={item.gst_percentage}
@@ -423,8 +431,9 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                           <option value="28">28%</option>
                         </select>
                       </td>
+                      )}
                       <td className="mono" style={{ padding: '0.5rem 0.5rem', textAlign: 'right', fontWeight: 700, color: 'var(--brand-blue)' }}>
-                        ₹ {item.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        ₹ {(effectiveItems[idx] || item).total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
                       <td style={{ padding: '0.5rem 0.5rem', textAlign: 'center' }}>
                         {items.length > 1 && (

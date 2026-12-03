@@ -204,7 +204,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'expenses', label: 'Expenses', icon: Wallet },
         { id: 'suppliers', label: 'Suppliers Directory', icon: Truck },
         { id: 'purchases-payables', label: 'Purchases & Payables', icon: ShoppingCart },
-        { id: 'gst-tax', label: 'GST Compliance Center', icon: Building },
+        ...(activeProfile && !activeProfile.gstin?.trim()
+          ? []
+          : [{ id: 'gst-tax', label: 'GST Compliance Center', icon: Building }]),
         { id: 'profit-loss', label: 'Profit & Loss', icon: TrendingUp },
         { id: 'financial-reports', label: 'Financial Statements', icon: BarChart3 }
       ]

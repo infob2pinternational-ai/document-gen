@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Supplier } from '../../types';
 import { financeService } from '../../services/financeService';
+import { useGstRegistered } from './useGstRegistered';
 import { SupplierModal } from './SupplierModal';
 import { SupplierLedgerModal } from './SupplierLedgerModal';
 import { RecordSupplierPaymentModal } from './RecordSupplierPaymentModal';
@@ -27,6 +28,7 @@ export const Suppliers: React.FC<SuppliersProps> = ({
   userEmail = 'accounts@b2p.com'
 }) => {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const gstRegistered = useGstRegistered();
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
@@ -111,6 +113,7 @@ export const Suppliers: React.FC<SuppliersProps> = ({
           </div>
         </div>
 
+        {gstRegistered && (
         <div className="glass-panel" style={{ padding: '1rem' }}>
           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>GST Registered Vendors</div>
           <div className="mono" style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--brand-blue)', marginTop: '0.25rem' }}>
@@ -120,6 +123,7 @@ export const Suppliers: React.FC<SuppliersProps> = ({
             Eligible for GST Input Tax Credit
           </div>
         </div>
+        )}
 
         <div className="glass-panel" style={{ padding: '1rem' }}>
           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Total Payables Outstanding</div>

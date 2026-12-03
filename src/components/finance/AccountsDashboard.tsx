@@ -18,6 +18,7 @@ import {
   Landmark
 } from 'lucide-react';
 import { financeService } from '../../services/financeService';
+import { useGstRegistered } from './useGstRegistered';
 import type { Purchase, Expense, UserRole } from '../../types';
 import { RecordPaymentModal } from './RecordPaymentModal';
 import { ExpenseModal } from './ExpenseModal';
@@ -42,6 +43,7 @@ export const AccountsDashboard: React.FC<AccountsDashboardProps> = ({
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [gstSummary, setGstSummary] = useState<any>(null);
+  const gstRegistered = useGstRegistered();
   const [pnl, setPnl] = useState<any>(null);
   const [metrics, setMetrics] = useState<any>(null);
   const [trialBalance, setTrialBalance] = useState<any>(null);
@@ -339,7 +341,8 @@ export const AccountsDashboard: React.FC<AccountsDashboardProps> = ({
           </div>
         </div>
 
-        {/* 10. Net GST Payable */}
+        {/* 10. Net GST Payable (GST-registered companies only) */}
+        {gstRegistered && (
         <div 
           className="card glass-card" 
           style={{ padding: '1.15rem', border: '1.5px solid var(--brand-blue)', cursor: onNavigate ? 'pointer' : 'default' }}
@@ -356,6 +359,7 @@ export const AccountsDashboard: React.FC<AccountsDashboardProps> = ({
             Output minus Input ITC
           </div>
         </div>
+        )}
 
         {/* 11. Cash Balance */}
         <div 

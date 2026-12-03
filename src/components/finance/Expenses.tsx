@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { Expense } from '../../types';
 import { financeService } from '../../services/financeService';
+import { useGstRegistered } from './useGstRegistered';
 import { ExpenseModal } from './ExpenseModal';
 
 interface ExpensesProps {
@@ -20,6 +21,7 @@ export const Expenses: React.FC<ExpensesProps> = ({
   userEmail = 'accounts@b2p.com'
 }) => {
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const gstRegistered = useGstRegistered();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [startDate, setStartDate] = useState('');
@@ -128,6 +130,7 @@ export const Expenses: React.FC<ExpensesProps> = ({
           </div>
         </div>
 
+        {gstRegistered && (
         <div className="card glass-card" style={{ padding: '1.15rem 1.25rem' }}>
           <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
             Input GST Claimable (ITC)
@@ -139,6 +142,7 @@ export const Expenses: React.FC<ExpensesProps> = ({
             Eligible for GST offset
           </div>
         </div>
+        )}
 
         {/* Top 2 Categories mini cards */}
         {topCategories.map(([cat, total]) => (
@@ -236,7 +240,7 @@ export const Expenses: React.FC<ExpensesProps> = ({
               <th style={{ minWidth: '220px' }}>Description / Purpose</th>
               <th style={{ minWidth: '160px' }}>Payee / Vendor</th>
               <th style={{ minWidth: '110px' }}>Mode</th>
-              <th style={{ minWidth: '105px', textAlign: 'right' }}>GST Claim</th>
+              {gstRegistered && <th style={{ minWidth: '105px', textAlign: 'right' }}>GST Claim</th>}
               <th style={{ minWidth: '115px', textAlign: 'right' }}>Total Amount</th>
               <th style={{ minWidth: '90px', textAlign: 'right' }}>Actions</th>
             </tr>
@@ -244,7 +248,7 @@ export const Expenses: React.FC<ExpensesProps> = ({
           <tbody>
             {filteredExpenses.length === 0 ? (
               <tr>
-                <td colSpan={8} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                <td colSpan={gstRegistered ? 8 : 7} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
                   No expense records found. Click "+ Record Expense" to add one.
                 </td>
               </tr>
@@ -282,9 +286,11 @@ export const Expenses: React.FC<ExpensesProps> = ({
                   <td style={{ textTransform: 'uppercase', fontSize: '0.725rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                     {exp.payment_mode}
                   </td>
-                  <td className="mono" style={{ textAlign: 'right', color: exp.gst_amount > 0 ? 'var(--brand-blue)' : 'var(--text-secondary)' }}>
-                    {exp.gst_amount > 0 ? `₹ ${exp.gst_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}
-                  </td>
+                  {gstRegistered && (
+                    <td className="mono" style={{ textAlign: 'right', color: exp.gst_amount > 0 ? 'var(--brand-blue)' : 'var(--text-secondary)' }}>
+                      {exp.gst_amount > 0 ? `₹ ${exp.gst_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}
+                    </td>
+                  )}
                   <td className="mono" style={{ textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>
                     ₹ {exp.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </td>

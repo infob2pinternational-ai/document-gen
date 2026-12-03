@@ -267,6 +267,21 @@ class FinanceService {
     return this.activeCompanyId;
   }
 
+  // Whether the active company is GST-registered (its profile has a
+  // GSTIN). A company without one (e.g. one that only issues non-tax
+  // invoices) has no GST screens, GST columns or GST input fields.
+  private gstRegistered = true;
+
+  public setGstRegistered(registered: boolean): void {
+    if (this.gstRegistered === registered) return;
+    this.gstRegistered = registered;
+    this.notify();
+  }
+
+  public isGstRegistered(): boolean {
+    return this.gstRegistered;
+  }
+
   private resolveCompanyId(explicit?: string): string | undefined {
     return explicit || this.activeCompanyId || undefined;
   }
