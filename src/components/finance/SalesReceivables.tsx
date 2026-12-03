@@ -480,7 +480,7 @@ export const SalesReceivables: React.FC<SalesReceivablesProps> = ({
                             <span>Ledger</span>
                           </button>
 
-                          {inv.payment_status !== 'cancelled' && inv.paid_amount === 0 && (
+                          {inv.payment_status !== 'cancelled' && (
                             <button
                               onClick={() => handlePostToGL(inv)}
                               className="btn-ghost"
