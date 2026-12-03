@@ -499,6 +499,11 @@ function App() {
             return;
           }
 
+          // An invoice approved, edited or rejected changes what belongs in the books.
+          if (targetDoc.document_type === 'invoice' || targetDoc.document_type === 'non_tax_invoice') {
+            financeService.scheduleInvoiceSync();
+          }
+
           if (payload.eventType === 'INSERT') {
             console.log('[Realtime] INSERT event');
           } else if (payload.eventType === 'UPDATE') {

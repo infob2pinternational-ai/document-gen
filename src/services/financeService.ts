@@ -160,6 +160,15 @@ const STORAGE_KEYS = {
 
 const getTodayStr = () => new Date().toISOString().split('T')[0];
 
+/** A UUID derived from a text key: the same key always gives the same id. */
+async function stableUuid(key: string): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+  h[6] = (h[6] & 0x0f) | 0x50;
+  h[8] = (h[8] & 0x3f) | 0x80;
+  const x = Array.from(h.slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
+}
+
 /** Helper for decimal-safe rounded currency math */
 export const round2 = (num: number): number => {
   if (isNaN(num) || !isFinite(num)) return 0;
@@ -481,7 +490,10 @@ class FinanceService {
       this.notify();
     } catch (e) {
       console.error('[financeService] hydrateFromCloud failed - continuing with existing local cache:', e);
+      return;
     }
+    // Approved invoices go into the books automatically.
+    this.syncInvoicesToBooks(scopeId).catch(e => console.error('[financeService] invoice sync failed:', e));
   }
 
   // =========================================================================
@@ -891,7 +903,9 @@ class FinanceService {
       rawEntries[existingIdx] = saved;
     } else {
       saved = {
-        id: crypto.randomUUID(),
+        // A caller may pass a fixed id (automatic invoice postings do) so
+        // two browsers posting the same invoice at once write one row.
+        id: entryData.id || crypto.randomUUID(),
         company_id: this.resolveCompanyId(entryData.company_id) || 'default',
         voucher_number: voucherNumber,
         voucher_type: entryData.voucher_type || 'journal',
@@ -963,7 +977,7 @@ class FinanceService {
     return true;
   }
 
-  public async createReversingJournalEntry(id: string, reason: string, userEmail = 'owner@b2p.com'): Promise<JournalEntry> {
+  public async createReversingJournalEntry(id: string, reason: string, userEmail = 'owner@b2p.com', reversalId?: string): Promise<JournalEntry> {
     const original = this.getJournalEntryById(id);
     if (!original) throw new Error('Original voucher not found');
     if (original.status !== 'POSTED') {
@@ -982,6 +996,7 @@ class FinanceService {
 
     const today = getTodayStr();
     return this.saveJournalEntry({
+      id: reversalId,
       voucher_type: 'reversal',
       date: today,
       narration: `Reversal Voucher for #${original.voucher_number}: ${reason}`,
@@ -3059,14 +3074,16 @@ class FinanceService {
       throw new Error(`Financial period for date ${doc.date} is LOCKED. Cannot post sales invoice.`);
     }
 
-    // Idempotency Guard: Check if sales journal was already posted for this document
-    const existingEntries = this.getJournalEntries();
-    const existingJV = existingEntries.find(e => 
-      (e.reference_id === doc.id || (e.reference_number === doc.document_number && e.voucher_type === 'journal')) &&
-      e.status === 'POSTED'
-    );
+    // Idempotency Guard: an invoice already in the books (and not reversed)
+    // is never posted again.
+    const existingJV = this.getActiveInvoicePostings(doc)[0];
     if (existingJV) {
       return existingJV;
+    }
+
+    // Only approved invoices go into the books.
+    if (!this.isInvoiceApproved(doc)) {
+      throw new Error(`Invoice #${doc.document_number} is not approved yet. Approve it first, then it goes into the books automatically.`);
     }
 
     const companyId = doc.company_id || 'default';
@@ -3147,7 +3164,12 @@ class FinanceService {
       }
     }
 
+    // Fixed id per invoice and posting round (a round ends when the
+    // posting is reversed, e.g. after the invoice is edited), so two
+    // browsers posting the same invoice at the same time write one row.
+    const round = this.getAllInvoicePostings(doc).length;
     const jv = await this.saveJournalEntry({
+      id: await stableUuid(`sales_invoice:${doc.id}:${round}`),
       company_id: companyId,
       voucher_type: 'journal',
       date: doc.date || getTodayStr(),
@@ -3160,6 +3182,130 @@ class FinanceService {
     }, userEmail, 'post');
 
     return jv;
+  }
+
+  private isInvoiceApproved(doc: Document): boolean {
+    return !doc.status || doc.status === 'approved';
+  }
+
+  /** Every sales voucher ever posted for this invoice, reversed or not. */
+  private getAllInvoicePostings(doc: Document): JournalEntry[] {
+    return this.getJournalEntries().filter(e =>
+      e.status === 'POSTED' &&
+      e.voucher_type !== 'reversal' &&
+      (e.reference_id === doc.id ||
+        (!e.reference_id && e.reference_number === doc.document_number && e.voucher_type === 'journal'))
+    );
+  }
+
+  /** Sales vouchers for this invoice that are still in the books (not reversed). */
+  private getActiveInvoicePostings(doc: Document): JournalEntry[] {
+    const reversedIds = new Set(
+      this.getJournalEntries()
+        .filter(e => e.status === 'POSTED' && e.voucher_type === 'reversal' && e.reference_id)
+        .map(e => e.reference_id as string)
+    );
+    return this.getAllInvoicePostings(doc).filter(e => !reversedIds.has(e.id));
+  }
+
+  private invoiceSyncRunning: Promise<{ posted: number; reversed: number }> | null = null;
+  private invoiceSyncQueued = false;
+  private invoiceSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Run syncInvoicesToBooks shortly, collapsing bursts of document changes into one run. */
+  public scheduleInvoiceSync(delayMs = 1500): void {
+    if (this.invoiceSyncTimer) clearTimeout(this.invoiceSyncTimer);
+    this.invoiceSyncTimer = setTimeout(() => {
+      this.invoiceSyncTimer = null;
+      this.syncInvoicesToBooks().catch(e => console.error('[financeService] invoice sync failed:', e));
+    }, delayMs);
+  }
+
+  /**
+   * Keeps the books in step with approved invoices (accrual basis):
+   * - an approved invoice not yet in the books is posted;
+   * - an approved invoice whose total changed is reversed and re-posted;
+   * - a posted invoice that is no longer approved (edited, so back to
+   *   pending, or rejected) is reversed, unless money was already
+   *   received against it.
+   * Invoices in a locked period are left alone.
+   */
+  public syncInvoicesToBooks(companyId?: string): Promise<{ posted: number; reversed: number }> {
+    if (this.invoiceSyncRunning) {
+      this.invoiceSyncQueued = true;
+      return this.invoiceSyncRunning;
+    }
+    const run = this.runInvoiceSync(companyId).finally(() => {
+      this.invoiceSyncRunning = null;
+      if (this.invoiceSyncQueued) {
+        this.invoiceSyncQueued = false;
+        this.syncInvoicesToBooks(companyId).catch(e => console.error('[financeService] invoice sync failed:', e));
+      }
+    });
+    this.invoiceSyncRunning = run;
+    return run;
+  }
+
+  private async runInvoiceSync(companyId?: string): Promise<{ posted: number; reversed: number }> {
+    const scopeId = this.resolveCompanyId(companyId);
+    const result = { posted: 0, reversed: 0 };
+    if (!scopeId) return result;
+
+    // Work from the latest journals, so a posting made in another browser
+    // since this one loaded is not repeated.
+    if (isCloudActive() && supabase) {
+      const cloud = await loadFinanceTable<JournalEntry>(STORAGE_KEYS.JOURNAL_ENTRIES, 'journal_entries', scopeId);
+      // Merge rather than replace: a voucher saved in this browser while
+      // the fetch was in flight must not vanish from the local copy.
+      const cloudIds = new Set(cloud.map(j => j.id));
+      const localOnly = this.getJournalEntries().filter(j => !cloudIds.has(j.id));
+      localStorage.setItem(STORAGE_KEYS.JOURNAL_ENTRIES, JSON.stringify([...localOnly, ...cloud]));
+    }
+
+    const docs = (await dbService.getDocumentsCached(scopeId)).filter(d =>
+      (d.document_type === 'invoice' || d.document_type === 'non_tax_invoice') &&
+      (!d.company_id || d.company_id === scopeId)
+    );
+    const payments = this.getPaymentsReceived();
+    const hasPayments = (docId: string) =>
+      payments.some(p => p.document_id === docId || (p.allocations || []).some(a => a.document_id === docId));
+    const user = 'auto-posting';
+    const today = getTodayStr();
+
+    for (const doc of docs) {
+      try {
+        const active = this.getActiveInvoicePostings(doc);
+        const total = round2(Number(doc.total) || 0);
+        const wanted = this.isInvoiceApproved(doc) && total > 0;
+        const docLocked = this.isDateInLockedPeriod(doc.date || today);
+
+        if (wanted) {
+          if (active.length === 0) {
+            if (docLocked) continue;
+            await this.postSalesInvoice(doc, user);
+            result.posted++;
+          } else if (Math.abs(round2(Number(active[0].total_debit) || 0) - total) > 0.005) {
+            if (docLocked || this.isDateInLockedPeriod(today)) continue;
+            for (const jv of active) {
+              await this.createReversingJournalEntry(jv.id, `Invoice #${doc.document_number} amount changed`, user, await stableUuid(`reversal:${jv.id}`));
+              result.reversed++;
+            }
+            await this.postSalesInvoice(doc, user);
+            result.posted++;
+          }
+        } else if (active.length > 0 && !hasPayments(doc.id)) {
+          if (this.isDateInLockedPeriod(today)) continue;
+          for (const jv of active) {
+            await this.createReversingJournalEntry(jv.id, `Invoice #${doc.document_number} is no longer approved`, user, await stableUuid(`reversal:${jv.id}`));
+            result.reversed++;
+          }
+        }
+      } catch (e) {
+        console.error(`[financeService] could not sync invoice #${doc.document_number} to the books:`, e);
+      }
+    }
+    if (result.posted || result.reversed) this.notify();
+    return result;
   }
 
   public async reverseSalesInvoice(docId: string, reason: string, userEmail = 'owner@b2p.com'): Promise<boolean> {
