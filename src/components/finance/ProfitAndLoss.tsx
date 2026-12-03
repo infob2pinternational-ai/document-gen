@@ -117,7 +117,7 @@ export const ProfitAndLoss: React.FC = () => {
             Operating Expenses (OpEx)
           </div>
           <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#d97706' }}>
-            ₹ {(pnl?.total_expenses || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            ₹ {(pnl?.operating_expenses || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
           <div style={{ fontSize: '0.725rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
             Fuel, overheads, fleet running costs
@@ -232,7 +232,7 @@ export const ProfitAndLoss: React.FC = () => {
               Object.entries(pnl.expense_breakdown).map(([category, amount]) => (
                 <tr key={category} style={{ borderBottom: '1px solid #f1f5f9' }}>
                   <td style={{ padding: '0.5rem 1.5rem', color: '#475569' }} colSpan={2}>
-                    {category} Expenses
+                    {/expenses?$/i.test(category.trim()) ? category : `${category} Expenses`}
                   </td>
                   <td className="mono" style={{ padding: '0.5rem 1rem', textAlign: 'right', color: '#334155' }}>
                     ₹ {amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -251,7 +251,7 @@ export const ProfitAndLoss: React.FC = () => {
                 TOTAL OPERATING EXPENSES (C)
               </td>
               <td className="mono" style={{ padding: '0.65rem 1rem', textAlign: 'right', color: '#d97706' }}>
-                ₹ {(pnl?.total_expenses || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                ₹ {(pnl?.operating_expenses || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </td>
             </tr>
 
