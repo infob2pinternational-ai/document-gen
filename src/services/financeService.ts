@@ -3606,18 +3606,25 @@ class FinanceService {
     const purchases = this.getPurchases(companyId);
     const expenses = this.getExpenses(companyId);
 
-    let validInvoices = allDocs.filter(d => 
+    // Only the active company's approved invoices count as revenue (pending
+    // and rejected ones do not), and revenue is the value after discount and
+    // before GST - GST collected belongs to the government, not to income.
+    const scopeId = this.resolveCompanyId(companyId);
+    const validInvoices = allDocs.filter(d =>
       (d.document_type === 'invoice' || d.document_type === 'non_tax_invoice') &&
-      d.status !== 'rejected' &&
+      (!d.status || d.status === 'approved') &&
+      (!scopeId || !d.company_id || d.company_id === scopeId) &&
       (!startDate || (d.date && d.date >= startDate)) &&
       (!endDate || (d.date && d.date <= endDate))
     );
 
-    if (companyId) {
-      validInvoices = validInvoices.filter(d => !d.company_id || d.company_id === companyId);
-    }
-
-    const gross_revenue = validInvoices.reduce((sum, d) => sum + Number(d.subtotal || d.total || 0), 0);
+    const gross_revenue = validInvoices.reduce((sum, d) => {
+      const subtotal = Number(d.subtotal);
+      const net = Number.isFinite(subtotal) && subtotal > 0
+        ? subtotal - (Number(d.discount_total) || 0)
+        : (Number(d.total) || 0) - (Number(d.tax_total) || 0);
+      return sum + Math.max(0, net);
+    }, 0);
 
     const validPurchases = purchases.filter(p => 
       (!startDate || p.purchase_date >= startDate) &&
