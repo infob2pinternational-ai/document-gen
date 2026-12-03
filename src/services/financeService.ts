@@ -118,9 +118,13 @@ async function persistFinanceRow<T extends { id: string }>(storageKey: string, t
   if (isCloudActive() && supabase) {
     const { error } = await supabase.from(table).upsert(changedRow as any);
     if (error) throw error;
-  } else {
-    localStorage.setItem(storageKey, JSON.stringify(fullLocalArray));
   }
+  // Always refresh the local cache too. The synchronous getters read it,
+  // and the cloud is only pulled down at login/company switch, so without
+  // this a row saved to Supabase is invisible for the rest of the session:
+  // a new bank ledger account could not take its opening-balance journal,
+  // voucher numbers could repeat, and an invoice could be posted twice.
+  localStorage.setItem(storageKey, JSON.stringify(fullLocalArray));
 }
 
 /** Persist a full-array rewrite (used only for local-only bulk update
@@ -132,9 +136,8 @@ async function persistFinanceRowDeleted(storageKey: string, table: FinanceSupaba
   if (isCloudActive() && supabase) {
     const { error } = await supabase.from(table).delete().eq('id', deletedId);
     if (error) throw error;
-  } else {
-    localStorage.setItem(storageKey, JSON.stringify(fullLocalArray));
   }
+  localStorage.setItem(storageKey, JSON.stringify(fullLocalArray));
 }
 
 const STORAGE_KEYS = {
@@ -437,10 +440,20 @@ class FinanceService {
       // new company means "not seeded yet", not "delete the templates" -
       // preserve the same seed-on-empty behavior initTemplateData()
       // already provides for the pure-local case.
-      localStorage.setItem(STORAGE_KEYS.ACCOUNT_GROUPS, JSON.stringify(groups.length ? groups : DEFAULT_ACCOUNT_GROUPS));
-      localStorage.setItem(STORAGE_KEYS.ACCOUNT_HEADS, JSON.stringify(heads.length ? heads : DEFAULT_ACCOUNT_HEADS));
+      // The standard chart and the seeded period lock are app templates
+      // that are never written to Supabase unless edited, so the cloud
+      // only holds edited/new rows. Merge instead of replacing: otherwise
+      // the first custom account saved to the cloud (e.g. a bank ledger)
+      // would wipe Cash, Debtors, Revenue and every other default account
+      // from the chart on the next login.
+      const mergeTemplate = <T extends { id: string }>(template: T[], cloud: T[]): T[] => {
+        const cloudIds = new Set(cloud.map(r => r.id));
+        return [...template.filter(t => !cloudIds.has(t.id)), ...cloud];
+      };
+      localStorage.setItem(STORAGE_KEYS.ACCOUNT_GROUPS, JSON.stringify(mergeTemplate(DEFAULT_ACCOUNT_GROUPS, groups)));
+      localStorage.setItem(STORAGE_KEYS.ACCOUNT_HEADS, JSON.stringify(mergeTemplate(DEFAULT_ACCOUNT_HEADS, heads)));
       localStorage.setItem(STORAGE_KEYS.JOURNAL_ENTRIES, JSON.stringify(journals));
-      localStorage.setItem(STORAGE_KEYS.PERIOD_LOCKS, JSON.stringify(locks.length ? locks : INITIAL_PERIOD_LOCKS));
+      localStorage.setItem(STORAGE_KEYS.PERIOD_LOCKS, JSON.stringify(mergeTemplate(INITIAL_PERIOD_LOCKS, locks)));
       localStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify(logs));
       localStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(suppliers));
       localStorage.setItem(STORAGE_KEYS.PURCHASES, JSON.stringify(purchases));
