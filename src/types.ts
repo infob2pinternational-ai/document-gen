@@ -729,6 +729,10 @@ export interface GSTSummary {
   net_igst_payable: number;
   net_gst_payable: number;
 
+  /** Non-tax invoices: sales outside GST, shown separately, never taxed. */
+  non_gst_sales?: number;
+  non_gst_invoice_count?: number;
+
   output_gst: {
     taxable_sales: number;
     cgst: number;

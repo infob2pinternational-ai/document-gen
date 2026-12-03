@@ -3394,43 +3394,92 @@ class FinanceService {
     };
   }
 
-  public async getGSTSummary(startDate?: string, endDate?: string, companyId?: string): Promise<GSTSummary> {
-    const allDocs = await dbService.getDocuments();
-    const purchases = this.getPurchases(companyId);
-    const expenses = this.getExpenses(companyId);
+  /** Convert a GST return period 'MM-YYYY' to an inclusive date range. */
+  public gstPeriodRange(period: string): { startDate: string; endDate: string } | null {
+    const m = /^(\d{2})-(\d{4})$/.exec(period || '');
+    if (!m) return null;
+    return { startDate: `${m[2]}-${m[1]}-01`, endDate: `${m[2]}-${m[1]}-31` };
+  }
 
-    let salesInvoices = allDocs.filter(d => 
+  /** Indian financial year label for a 'MM-YYYY' period, e.g. 'FY 2026-27'. */
+  public gstPeriodFinancialYear(period: string): string {
+    const m = /^(\d{2})-(\d{4})$/.exec(period || '');
+    if (!m) return 'FY 2026-27';
+    const month = Number(m[1]);
+    const year = Number(m[2]);
+    const start = month >= 4 ? year : year - 1;
+    return `FY ${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+  }
+
+  /** Sales invoices (tax and non-tax) of one company within a date range. */
+  private async getSalesInvoicesForGST(startDate?: string, endDate?: string, companyId?: string) {
+    const allDocs = await dbService.getDocuments();
+    const scopeId = this.resolveCompanyId(companyId);
+    return allDocs.filter(d =>
       (d.document_type === 'invoice' || d.document_type === 'non_tax_invoice') &&
       d.status !== 'rejected' &&
+      (!scopeId || !d.company_id || d.company_id === scopeId) &&
       (!startDate || (d.date && d.date >= startDate)) &&
       (!endDate || (d.date && d.date <= endDate))
     );
+  }
 
-    if (companyId) {
-      salesInvoices = salesInvoices.filter(d => !d.company_id || d.company_id === companyId);
-    }
+  /**
+   * GST on one sales invoice, taken from the invoice itself (tax_total), never
+   * recomputed at a flat 18%. Non-tax invoices carry no GST. The tax engine is
+   * only used to decide intra-state (CGST+SGST) vs inter-state (IGST).
+   */
+  private getInvoiceGst(doc: any) {
+    const isNonTax = doc.document_type === 'non_tax_invoice';
+    const total = round2(Number(doc.total) || 0);
+    const taxable = round2(Math.max(0, Number(doc.subtotal || 0) - Number(doc.discount_total || 0)));
+    const totalTax = isNonTax ? 0 : round2(Math.max(0, Number(doc.tax_total) || 0));
+    const pos = doc.place_of_supply || doc.shipping_state || doc.customer_state || 'Kerala';
+    const taxRes = taxEngine.calculateTax({
+      taxableValue: taxable,
+      gstRate: 18,
+      placeOfSupply: pos,
+      customerSupplierGstin: doc.customer_gstin
+    });
+    const isInterState = !taxRes.is_intra_state;
+    const cgst = isInterState ? 0 : round2(totalTax / 2);
+    return {
+      isNonTax,
+      total,
+      taxable,
+      totalTax,
+      cgst,
+      sgst: isInterState ? 0 : round2(totalTax - cgst),
+      igst: isInterState ? totalTax : 0,
+      rate: taxable > 0 ? Math.round((totalTax / taxable) * 100) : 0,
+      posCode: taxRes.place_of_supply_code,
+      posName: taxRes.place_of_supply_name
+    };
+  }
+
+  public async getGSTSummary(startDate?: string, endDate?: string, companyId?: string): Promise<GSTSummary> {
+    const purchases = this.getPurchases(companyId);
+    const expenses = this.getExpenses(companyId);
+    const salesInvoices = await this.getSalesInvoicesForGST(startDate, endDate, companyId);
 
     let output_taxable = 0;
     let output_cgst = 0;
     let output_sgst = 0;
     let output_igst = 0;
+    let non_gst_sales = 0;
+    let non_gst_invoice_count = 0;
 
     salesInvoices.forEach(doc => {
-      const taxable = Math.max(0, Number(doc.subtotal || 0) - Number(doc.discount_total || 0));
-      const pos = (doc as any).place_of_supply || (doc as any).shipping_state || (doc as any).customer_state || 'Kerala';
-      const custGstin = (doc as any).customer_gstin;
-
-      const taxResult = taxEngine.calculateTax({
-        taxableValue: taxable,
-        gstRate: 18,
-        placeOfSupply: pos,
-        customerSupplierGstin: custGstin
-      });
-
-      output_taxable += taxResult.taxable_value;
-      output_cgst += taxResult.cgst_amount;
-      output_sgst += taxResult.sgst_amount;
-      output_igst += taxResult.igst_amount;
+      const g = this.getInvoiceGst(doc);
+      if (g.isNonTax) {
+        non_gst_sales += g.taxable;
+        non_gst_invoice_count += 1;
+        return;
+      }
+      output_taxable += g.taxable;
+      output_cgst += g.cgst;
+      output_sgst += g.sgst;
+      output_igst += g.igst;
     });
 
     const filteredPurchases = purchases.filter(p => 
@@ -3486,6 +3535,9 @@ class FinanceService {
       net_sgst_payable: round2(net_sgst_payable),
       net_igst_payable: round2(net_igst_payable),
       net_gst_payable: round2(net_gst_payable),
+
+      non_gst_sales: round2(non_gst_sales),
+      non_gst_invoice_count,
 
       output_gst: {
         taxable_sales: round2(output_taxable),
@@ -4056,12 +4108,12 @@ class FinanceService {
     }));
   }
 
-  public async getGSTR1Workspace(period = '04-2026', financialYear = 'FY 2026-27'): Promise<GSTR1Workspace> {
-    const allDocs = await dbService.getDocuments();
-    const invoices = allDocs.filter(d => 
-      (d.document_type === 'invoice' || d.document_type === 'non_tax_invoice') &&
-      d.status !== 'rejected'
-    );
+  public async getGSTR1Workspace(period = '04-2026', financialYear?: string, companyId?: string): Promise<GSTR1Workspace> {
+    const range = this.gstPeriodRange(period);
+    // Non-tax invoices are outside GST and do not belong in GSTR-1 B2B/B2C tables.
+    const invoices = (await this.getSalesInvoicesForGST(range?.startDate, range?.endDate, companyId))
+      .filter(d => d.document_type !== 'non_tax_invoice');
+    financialYear = financialYear || this.gstPeriodFinancialYear(period);
 
     const b2b_records: GSTR1B2BRecord[] = [];
     const b2c_small_records: any[] = [];
@@ -4073,17 +4125,17 @@ class FinanceService {
     let igst_total = 0;
 
     invoices.forEach(doc => {
-      const taxable = Math.max(0, Number(doc.subtotal || 0) - Number(doc.discount_total || 0));
-      const pos = (doc as any).place_of_supply || (doc as any).shipping_state || (doc as any).customer_state || 'Kerala';
       const custGstin = (doc as any).customer_gstin || '';
       const isRegistered = Boolean(custGstin && taxEngine.validateGSTIN(custGstin).isValid);
-
-      const taxRes = taxEngine.calculateTax({
-        taxableValue: taxable,
-        gstRate: 18,
-        placeOfSupply: pos,
-        customerSupplierGstin: custGstin
-      });
+      const g = this.getInvoiceGst(doc);
+      const taxRes = {
+        taxable_value: g.taxable,
+        cgst_amount: g.cgst,
+        sgst_amount: g.sgst,
+        igst_amount: g.igst,
+        total_tax: g.totalTax,
+        total_amount: g.total || round2(g.taxable + g.totalTax)
+      };
 
       taxable_total += taxRes.taxable_value;
       cgst_total += taxRes.cgst_amount;
@@ -4097,20 +4149,20 @@ class FinanceService {
           invoice_number: doc.document_number,
           invoice_date: doc.date || getTodayStr(),
           invoice_value: taxRes.total_amount,
-          place_of_supply: `${taxRes.place_of_supply_code}-${taxRes.place_of_supply_name}`,
+          place_of_supply: `${g.posCode}-${g.posName}`,
           reverse_charge: false,
-          applicable_tax_rate: taxRes.gst_rate,
+          applicable_tax_rate: g.rate,
           taxable_value: taxRes.taxable_value,
           cgst: taxRes.cgst_amount,
           sgst: taxRes.sgst_amount,
           igst: taxRes.igst_amount,
-          cess: taxRes.cess_amount
+          cess: 0
         });
       } else {
         b2c_small_records.push({
           invoice_number: doc.document_number,
           customer_name: doc.customer_name || 'Retail Client',
-          place_of_supply: `${taxRes.place_of_supply_code}-${taxRes.place_of_supply_name}`,
+          place_of_supply: `${g.posCode}-${g.posName}`,
           taxable_value: taxRes.taxable_value,
           cgst: taxRes.cgst_amount,
           sgst: taxRes.sgst_amount,
@@ -4167,8 +4219,10 @@ class FinanceService {
     };
   }
 
-  public async getGSTR3BWorkspace(period = '04-2026', financialYear = 'FY 2026-27'): Promise<GSTR3BWorkspace> {
-    const summary = await this.getGSTSummary();
+  public async getGSTR3BWorkspace(period = '04-2026', financialYear?: string, companyId?: string): Promise<GSTR3BWorkspace> {
+    const range = this.gstPeriodRange(period);
+    const summary = await this.getGSTSummary(range?.startDate, range?.endDate, companyId);
+    financialYear = financialYear || this.gstPeriodFinancialYear(period);
 
     return {
       period,

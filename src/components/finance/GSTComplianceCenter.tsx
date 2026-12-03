@@ -17,6 +17,7 @@ import type {
 } from '../../types';
 import { financeService } from '../../services/financeService';
 import { taxEngine } from '../../services/taxEngine';
+import { dbService } from '../../services/db';
 
 export const GSTComplianceCenter: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'overview' | 'gstr1' | 'gstr3b' | 'gstr2b' | 'einvoice' | 'ewaybill' | 'rules'>('overview');
@@ -28,12 +29,19 @@ export const GSTComplianceCenter: React.FC = () => {
   
   // Statutory GSTIN Validator Tool
   const [gstinInput, setGstinInput] = useState('');
+
+  // GST is filed month by month: every figure on this screen is for this month.
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7)); // YYYY-MM
+  const [company, setCompany] = useState<{ name: string; gstin?: string } | null>(null);
   const [gstinResult, setGstinResult] = useState<{ isValid: boolean; message: string; state?: string; pan?: string } | null>(null);
 
+  const period = `${month.slice(5, 7)}-${month.slice(0, 4)}`; // MM-YYYY
+  const range = financeService.gstPeriodRange(period);
+
   const loadData = async () => {
-    const sum = await financeService.getGSTSummary();
-    const g1 = await financeService.getGSTR1Workspace();
-    const g3 = await financeService.getGSTR3BWorkspace();
+    const sum = await financeService.getGSTSummary(range?.startDate, range?.endDate);
+    const g1 = await financeService.getGSTR1Workspace(period);
+    const g3 = await financeService.getGSTR3BWorkspace(period);
     const r2b = financeService.getGSTR2BReconciliation();
     const r = financeService.getGSTComplianceRules();
 
@@ -48,7 +56,21 @@ export const GSTComplianceCenter: React.FC = () => {
     loadData();
     const unsub = financeService.subscribe(loadData);
     return unsub;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month]);
+
+  useEffect(() => {
+    const activeId = financeService.getActiveCompany();
+    dbService.getProfiles()
+      .then(list => {
+        const p = list.find(x => x.id === activeId) || list[0];
+        if (p) setCompany({ name: p.name, gstin: p.gstin });
+      })
+      .catch(() => setCompany(null));
   }, []);
+
+  const companyGstin = company?.gstin?.trim().toUpperCase() || '';
+  const companyGstinInfo = companyGstin ? taxEngine.validateGSTIN(companyGstin) : null;
 
   const handleValidateGSTIN = (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,7 +128,11 @@ export const GSTComplianceCenter: React.FC = () => {
           <ShieldCheck size={16} color="#16a34a" />
           <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'right' }}>
             <span style={{ fontSize: '0.65rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Company GSTIN</span>
-            <span className="mono" style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--brand-blue)' }}>32AAACB0000A1Z5 (Kerala - 32)</span>
+            <span className="mono" style={{ fontSize: '0.8rem', fontWeight: 800, color: companyGstin ? 'var(--brand-blue)' : '#b45309' }}>
+              {companyGstin
+                ? `${companyGstin}${companyGstinInfo?.isValid ? ` (${companyGstinInfo.stateName} - ${companyGstinInfo.stateCode})` : ''}`
+                : 'Not set: add it in Settings → Company Profile'}
+            </span>
           </div>
         </div>
       </div>
@@ -140,6 +166,22 @@ export const GSTComplianceCenter: React.FC = () => {
             {tab.label}
           </button>
         ))}
+      </div>
+
+      {/* Return month */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+        <label htmlFor="gst-month" style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-secondary)' }}>GST month:</label>
+        <input
+          id="gst-month"
+          type="month"
+          value={month}
+          onChange={e => e.target.value && setMonth(e.target.value)}
+          className="input-field"
+          style={{ maxWidth: '180px' }}
+        />
+        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+          {company?.name ? `${company.name} • ` : ''}All figures below are for this month only.
+        </span>
       </div>
 
       {/* TAB 1: OVERVIEW */}
@@ -186,6 +228,23 @@ export const GSTComplianceCenter: React.FC = () => {
                 State Government Share (9%)
               </div>
             </div>
+
+            <div className="glass-panel" style={{ padding: '1rem' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Net IGST Payable</div>
+              <div className="mono" style={{ fontSize: '1.35rem', fontWeight: 800, color: '#dc2626', marginTop: '0.25rem' }}>
+                ₹ {gstSummary.net_igst_payable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </div>
+              <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                Sales to other states
+              </div>
+            </div>
+          </div>
+
+          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+            Total GST payable this month: <strong className="mono">₹ {gstSummary.net_gst_payable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+            {(gstSummary.non_gst_invoice_count || 0) > 0 && (
+              <> • Non-tax invoices (no GST): {gstSummary.non_gst_invoice_count} for <span className="mono">₹ {(gstSummary.non_gst_sales || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span></>
+            )}
           </div>
 
           {/* Place of Supply & Tax Distribution */}
