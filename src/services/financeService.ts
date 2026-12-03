@@ -1021,7 +1021,7 @@ class FinanceService {
     const rows: GeneralLedgerRow[] = [];
 
     // Sort chronologically ascending
-    const sorted = [...journals].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const sorted = this.sortJournalsForBook(journals);
 
     sorted.forEach(j => {
       j.lines.forEach((line, lIdx) => {
@@ -1432,6 +1432,20 @@ class FinanceService {
     return true;
   }
 
+  /**
+   * Chronological order for ledgers and books: by voucher date, then by when
+   * each voucher was saved. Date alone left same-day vouchers in arbitrary
+   * order, so a payment could show before the receipt that funded it and the
+   * running balance dipped below zero.
+   */
+  private sortJournalsForBook<T extends { date: string; created_at?: string }>(journals: T[]): T[] {
+    return [...journals].sort((a, b) => {
+      const byDate = new Date(a.date).getTime() - new Date(b.date).getTime();
+      if (byDate !== 0) return byDate;
+      return new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
+    });
+  }
+
   public getCashBook(cashAccountId?: string, startDate?: string, endDate?: string, companyId?: string): {
     entries: CashBookEntry[];
     total_receipts: number;
@@ -1442,7 +1456,7 @@ class FinanceService {
     let running = 0;
     const entries: CashBookEntry[] = [];
 
-    [...journals].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()).forEach(j => {
+    this.sortJournalsForBook(journals).forEach(j => {
       j.lines.forEach(l => {
         let matchesCash = false;
         if (cashAccountId) {
@@ -1503,7 +1517,7 @@ class FinanceService {
       } catch { /* fall back to the raw id */ }
     }
 
-    [...journals].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()).forEach(j => {
+    this.sortJournalsForBook(journals).forEach(j => {
       j.lines.forEach(l => {
         let matchesBank = false;
         if (bankAccountId) {
