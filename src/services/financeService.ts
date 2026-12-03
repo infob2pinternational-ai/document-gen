@@ -1596,7 +1596,7 @@ class FinanceService {
 
     return {
       id: `rec-stmt-${bankAccountId}-${asOfDate}`,
-      company_id: companyId || 'default',
+      company_id: this.resolveCompanyId(companyId) || 'default',
       bank_account_id: bankAccountId,
       bank_account_name: bankAccountName,
       as_of_date: asOfDate,
@@ -1624,10 +1624,16 @@ class FinanceService {
     const raw = localStorage.getItem(STORAGE_KEYS.BANK_RECON_STATEMENTS);
     const statements: BankReconciliationStatement[] = raw ? JSON.parse(raw) : [];
     const now = new Date().toISOString();
-    const companyId = this.resolveCompanyId(data.company_id) || 'default';
+    // 'default' is only a local placeholder; the database needs the real
+    // company, so fall back to the active company instead.
+    const companyId = this.resolveCompanyId(data.company_id && data.company_id !== 'default' ? data.company_id : undefined) || 'default';
+    // getBankReconciliation() returns a readable preview id
+    // ('rec-stmt-<bank>-<date>'); the database id column is a UUID, so
+    // mint one unless the caller passed a real UUID (re-saving a statement).
+    const isUuid = (v?: string) => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
     const saved: BankReconciliationStatement = {
-      id: data.id || crypto.randomUUID(),
+      id: isUuid(data.id) ? data.id! : crypto.randomUUID(),
       company_id: companyId,
       bank_account_id: data.bank_account_id || 'ba-default',
       bank_account_name: data.bank_account_name || 'Bank Account',
