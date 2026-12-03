@@ -3417,7 +3417,9 @@ class FinanceService {
     const scopeId = this.resolveCompanyId(companyId);
     return allDocs.filter(d =>
       (d.document_type === 'invoice' || d.document_type === 'non_tax_invoice') &&
-      d.status !== 'rejected' &&
+      // Only approved invoices count for GST; pending and rejected ones do not.
+      // (Older records with no status predate the approval workflow.)
+      (!d.status || d.status === 'approved') &&
       (!scopeId || !d.company_id || d.company_id === scopeId) &&
       (!startDate || (d.date && d.date >= startDate)) &&
       (!endDate || (d.date && d.date <= endDate))
