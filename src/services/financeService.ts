@@ -2422,6 +2422,23 @@ class FinanceService {
       throw new Error(`Total invoice allocations (₹${allocatedTotal}) exceed receipt disbursement amount (₹${amount}).`);
     }
 
+    // The receipt voucher credits Accounts Receivable for every invoice it
+    // settles. An invoice only reaches Accounts Receivable once it has been
+    // posted to the ledger, and posting is a separate button staff easily
+    // miss - so post each settled invoice first (postSalesInvoice is
+    // idempotent). Without this, receivables go negative and the invoice's
+    // revenue never reaches the balance sheet.
+    for (const docId of new Set(allocations.map(a => a.document_id).filter(Boolean))) {
+      const docData = await dbService.getDocumentById(docId);
+      const doc = docData?.document;
+      if (!doc || (doc.document_type !== 'invoice' && doc.document_type !== 'non_tax_invoice')) continue;
+      try {
+        await this.postSalesInvoice(doc, userEmail);
+      } catch (e: any) {
+        throw new Error(`Invoice #${doc.document_number} could not be posted to the books, so this receipt was not saved: ${e?.message || e}`);
+      }
+    }
+
     const advanceAmount = round2(amount - allocatedTotal);
     const isAdvance = data.is_advance || advanceAmount > 0;
 
@@ -2977,18 +2994,29 @@ class FinanceService {
       throw new Error('Cannot post zero or negative total sales invoice.');
     }
 
-    const taxable = round2(Math.max(0, Number(doc.subtotal || 0) - Number(doc.discount_total || 0)));
+    // Use the GST actually charged on the invoice (tax_total), not a flat
+    // 18%: non-tax invoices and mixed-rate invoices carry their own tax,
+    // and a recomputed figure would leave the voucher unbalanced against
+    // the invoice total. Revenue is whatever remains of the total, so any
+    // round-off on the invoice lands in revenue and debits equal credits.
+    const isNonTax = doc.document_type === 'non_tax_invoice';
+    const taxTotal = isNonTax ? 0 : round2(Math.min(Math.max(Number(doc.tax_total) || 0, 0), totalAmount));
     const pos = (doc as any).place_of_supply || (doc as any).shipping_state || (doc as any).customer_state || 'Kerala';
     const custGstin = (doc as any).customer_gstin;
 
+    // The tax engine is only used to decide intra- vs inter-state supply.
     const taxRes = taxEngine.calculateTax({
-      taxableValue: taxable,
+      taxableValue: round2(totalAmount - taxTotal),
       gstRate: 18,
       placeOfSupply: pos,
       customerSupplierGstin: custGstin
     });
-
     const isInterState = !taxRes.is_intra_state;
+    const cgstAmount = isInterState ? 0 : round2(taxTotal / 2);
+    taxRes.taxable_value = round2(totalAmount - taxTotal);
+    taxRes.igst_amount = isInterState ? taxTotal : 0;
+    taxRes.cgst_amount = cgstAmount;
+    taxRes.sgst_amount = isInterState ? 0 : round2(taxTotal - cgstAmount);
 
     const journalLines: any[] = [
       {
