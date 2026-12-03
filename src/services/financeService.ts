@@ -546,13 +546,14 @@ class FinanceService {
       // Calculate dynamic current balances derived strictly from POSTED journal entries
       const journals = this.getJournalEntries().filter(j => j.status === 'POSTED');
 
+      const knownHeadIds = new Set(heads.map(h => h.id));
       const computed = heads.map(h => {
         let debits = 0;
         let credits = 0;
 
         journals.forEach(j => {
           j.lines.forEach(l => {
-            if (l.account_id === h.id || l.account_code === h.code) {
+            if (this.lineBelongsToHead(l, h, knownHeadIds)) {
               debits += Number(l.debit) || 0;
               credits += Number(l.credit) || 0;
             }
@@ -1090,13 +1091,14 @@ class FinanceService {
       companyId
     });
 
+    const knownHeadIds = new Set(heads.map(h => h.id));
     const items: TrialBalanceItem[] = heads.map(h => {
       let debit_total = 0;
       let credit_total = 0;
 
       journals.forEach(j => {
         j.lines.forEach(l => {
-          if (l.account_id === h.id || l.account_code === h.code) {
+          if (this.lineBelongsToHead(l, h, knownHeadIds)) {
             debit_total += Number(l.debit) || 0;
             credit_total += Number(l.credit) || 0;
           }
@@ -1430,6 +1432,18 @@ class FinanceService {
     this.logFinancialAudit('BANK_ACCOUNT_DELETED', 'bank_account', id, `Deleted bank account ${acc.bank_name}`, userEmail, 'owner');
     this.notify();
     return true;
+  }
+
+  /**
+   * Which chart head a journal line belongs to. A line carries the id of the
+   * head it was posted to, so the id decides when it is a known head. Only a
+   * line with an unknown id falls back to matching by code. Matching on both
+   * counted a bank receipt twice: its bank-head id and the template bank
+   * code 1002 both matched, which overstated cash & bank by the receipt.
+   */
+  private lineBelongsToHead(line: { account_id?: string; account_code?: string }, head: { id: string; code?: string }, knownHeadIds: Set<string>): boolean {
+    if (line.account_id && knownHeadIds.has(line.account_id)) return line.account_id === head.id;
+    return !!line.account_code && line.account_code === head.code;
   }
 
   /**
