@@ -609,7 +609,7 @@ export const BankingReconciliation: React.FC<BankingReconciliationProps> = ({
           <div style={{ padding: '0.75rem 1rem', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', fontSize: '0.78rem', color: '#1e40af', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <HelpCircle size={16} style={{ flexShrink: 0 }} />
             <span>
-              <strong>Bank feed not connected — reconciliation is currently manual/import based:</strong> Match internal general ledger book transactions against bank statements to identify timing differences, uncleared deposits, and pending bank charges.
+              <strong>Manual reconciliation:</strong> Enter the closing balance from your bank statement, tick the entries that appear on it, and add any bank charges or interest the CRM doesn't have. When the difference is ₹0, click Save.
             </span>
           </div>
 
