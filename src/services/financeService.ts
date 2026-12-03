@@ -251,7 +251,7 @@ class FinanceService {
   // tells the service ONCE which company is active (App.tsx calls
   // setActiveCompany() wherever it already reacts to activeProfile
   // changing - the same concept already used to scope
-  // dbService.getDocuments()/Realtime channels), and every finance
+  // dbService.getDocumentsCached()/Realtime channels), and every finance
   // method defaults to that when no explicit companyId is supplied.
   // An explicit companyId argument, where still accepted, still wins
   // (needed for the rare cross-company/owner-level aggregate case).
@@ -2943,7 +2943,7 @@ class FinanceService {
   }
 
   public async getSalesInvoices(companyId?: string): Promise<(Document & { paid_amount: number; balance_amount: number; payment_status: InvoicePaymentStatus })[]> {
-    const allDocs = await dbService.getDocuments(companyId);
+    const allDocs = await dbService.getDocumentsCached(companyId);
     const payments = this.getPaymentsReceived(companyId);
     const todayStr = getTodayStr();
 
@@ -3242,7 +3242,7 @@ class FinanceService {
     total_debits: number;
     total_credits: number;
   }> {
-    const allDocs = await dbService.getDocuments();
+    const allDocs = await dbService.getDocumentsCached();
     const allPayments = this.getPaymentsReceived(companyId);
     const targetLower = customerNameOrId.toLowerCase().trim();
 
@@ -3413,7 +3413,7 @@ class FinanceService {
 
   /** Sales invoices (tax and non-tax) of one company within a date range. */
   private async getSalesInvoicesForGST(startDate?: string, endDate?: string, companyId?: string) {
-    const allDocs = await dbService.getDocuments();
+    const allDocs = await dbService.getDocumentsCached();
     const scopeId = this.resolveCompanyId(companyId);
     return allDocs.filter(d =>
       (d.document_type === 'invoice' || d.document_type === 'non_tax_invoice') &&
@@ -3559,7 +3559,7 @@ class FinanceService {
   }
 
   public async getProfitAndLoss(startDate?: string, endDate?: string, companyId?: string): Promise<ProfitAndLossReport> {
-    const allDocs = await dbService.getDocuments();
+    const allDocs = await dbService.getDocumentsCached();
     const purchases = this.getPurchases(companyId);
     const expenses = this.getExpenses(companyId);
 

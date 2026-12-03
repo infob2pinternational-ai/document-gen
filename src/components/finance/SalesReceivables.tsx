@@ -44,9 +44,11 @@ export const SalesReceivables: React.FC<SalesReceivablesProps> = ({
   const loadData = async () => {
     setLoading(true);
     try {
-      const invs = await financeService.getSalesInvoices();
+      const [invs, summ] = await Promise.all([
+        financeService.getSalesInvoices(),
+        financeService.getCustomerReceivablesSummary()
+      ]);
       const rcpts = financeService.getPaymentsReceived();
-      const summ = await financeService.getCustomerReceivablesSummary();
       setInvoices(invs);
       setReceipts(rcpts);
       setSummary(summ);

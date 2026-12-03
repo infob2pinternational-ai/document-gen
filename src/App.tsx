@@ -484,6 +484,9 @@ function App() {
           const newDoc = payload.new as any;
           const oldDoc = payload.old as any;
           const targetDoc = newDoc || oldDoc;
+          // Any document change (ours or another user's) makes the finance
+          // screens' shared copy of the documents list out of date.
+          dbService.invalidateDocumentsCache();
 
           if (!targetDoc || targetDoc.company_id !== activeProfile.id) {
             // Event is for a different company profile, ignore

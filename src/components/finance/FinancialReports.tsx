@@ -45,12 +45,14 @@ export const FinancialReports: React.FC<FinancialReportsProps> = ({
 
   const loadAllData = async () => {
     try {
-      const bs = await financeService.getBalanceSheet();
+      const [bs, cf, inv] = await Promise.all([
+        financeService.getBalanceSheet(),
+        financeService.getCashFlowStatement(),
+        financeService.getSalesInvoices()
+      ]);
       const tb = financeService.getTrialBalance();
-      const cf = await financeService.getCashFlowStatement();
       const locks = financeService.getPeriodLocks();
       const logs = financeService.getAuditLogs(100);
-      const inv = await financeService.getSalesInvoices();
       const pur = financeService.getPurchases();
       const cls = financeService.getYearEndClosingStatus(selectedFY);
 

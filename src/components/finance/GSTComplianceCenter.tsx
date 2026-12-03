@@ -39,9 +39,11 @@ export const GSTComplianceCenter: React.FC = () => {
   const range = financeService.gstPeriodRange(period);
 
   const loadData = async () => {
-    const sum = await financeService.getGSTSummary(range?.startDate, range?.endDate);
-    const g1 = await financeService.getGSTR1Workspace(period);
-    const g3 = await financeService.getGSTR3BWorkspace(period);
+    const [sum, g1, g3] = await Promise.all([
+      financeService.getGSTSummary(range?.startDate, range?.endDate),
+      financeService.getGSTR1Workspace(period),
+      financeService.getGSTR3BWorkspace(period)
+    ]);
     const r2b = financeService.getGSTR2BReconciliation();
     const r = financeService.getGSTComplianceRules();
 

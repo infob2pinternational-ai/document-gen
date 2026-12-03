@@ -227,6 +227,8 @@ const getStoredUserId = (): string | null => {
 };
 
 // Local storage helpers
+let documentsCache: { at: number; promise: Promise<Document[]> } | null = null;
+
 const getLocal = <T>(key: string, defaultValue: T): T => {
   try {
     const data = localStorage.getItem(`docgen_${key}`);
@@ -355,6 +357,7 @@ export const dbService = {
   },
 
   async deleteProfile(id: string): Promise<void> {
+    documentsCache = null;
     if (isCloudActive() && supabase) {
       const { error } = await supabase.from('profiles').delete().eq('id', id);
       if (error) throw error;
@@ -648,6 +651,30 @@ export const dbService = {
   },
 
   // Documents
+
+  /**
+   * Shared, short-lived copy of the full documents list for read-only
+   * screens (Finance & Accounts). One page used to download the whole
+   * list 2-6 times in a row; now concurrent and back-to-back reads share a
+   * single request. Every document write below clears it, and so does the
+   * documents realtime listener in App.tsx, so approvals show up at once.
+   */
+  getDocumentsCached(companyId?: string, maxAgeMs = 30000): Promise<Document[]> {
+    const now = Date.now();
+    if (!documentsCache || now - documentsCache.at > maxAgeMs) {
+      const promise = this.getDocuments();
+      documentsCache = { at: now, promise };
+      promise.catch(() => { if (documentsCache?.promise === promise) documentsCache = null; });
+    }
+    return documentsCache.promise.then(all =>
+      companyId ? all.filter(d => d.company_id === companyId) : all.slice()
+    );
+  },
+
+  invalidateDocumentsCache(): void {
+    documentsCache = null;
+  },
+
   async getDocuments(companyId?: string): Promise<Document[]> {
     const profiles = getLocal<CompanyProfile[]>('profiles', []);
     const prof = companyId ? profiles.find(p => p.id === companyId) : null;
@@ -777,6 +804,7 @@ export const dbService = {
   },
 
   async saveDocument(doc: Document, items: DocumentItem[], comparison?: ComparisonConfig): Promise<Document> {
+    documentsCache = null;
     const profiles = getLocal<CompanyProfile[]>('profiles', []);
     const payload = { ...doc };
     normalizeDocTypeForCompany(payload, profiles.find(p => p.id === doc.company_id));
@@ -831,10 +859,12 @@ export const dbService = {
       if (!supabase) throw error;
       window.alert('Saved to the server, but the browser backup could not be updated. Refresh before editing again.');
     }
+    documentsCache = null;
     return saved;
   },
 
   async deleteDocument(id: string): Promise<void> {
+    documentsCache = null;
     if (supabase) {
       if (!isCloudActive()) throw new Error('Please sign in again. Nothing was deleted.');
       const { data, error } = await supabase.rpc('delete_document_bundle', { p_id: id });
@@ -847,6 +877,7 @@ export const dbService = {
   },
 
   async logWhatsAppSend(docId: string, email: string): Promise<void> {
+    documentsCache = null;
     if (supabase) {
       if (!isCloudActive()) throw new Error('Please sign in again to record this send.');
       const { error } = await supabase.rpc('log_document_send', { p_id: docId });
@@ -859,6 +890,7 @@ export const dbService = {
   },
 
   async reviewDocument(docId: string, approve: boolean, email: string): Promise<void> {
+    documentsCache = null;
     let saved: Document | undefined;
     if (supabase) {
       if (!isCloudActive()) throw new Error('Please sign in again to review documents.');
@@ -873,6 +905,7 @@ export const dbService = {
       docs[index] = saved || { ...docs[index], status: approve ? 'approved' : 'rejected', approved_by_email: email, approved_at: new Date().toISOString() };
       setLocal('documents', docs);
     }
+    documentsCache = null;
   },
 
   async approveDocument(docId: string, email: string): Promise<void> {

@@ -56,12 +56,14 @@ export const AccountsDashboard: React.FC<AccountsDashboardProps> = ({
 
   const loadData = async () => {
     try {
-      const inv = await financeService.getSalesInvoices();
+      const [inv, gst, pnlData, met] = await Promise.all([
+        financeService.getSalesInvoices(),
+        financeService.getGSTSummary(),
+        financeService.getProfitAndLoss(),
+        financeService.getFinanceMetrics()
+      ]);
       const pur = financeService.getPurchases();
       const exp = financeService.getExpenses();
-      const gst = await financeService.getGSTSummary();
-      const pnlData = await financeService.getProfitAndLoss();
-      const met = await financeService.getFinanceMetrics();
       const tb = financeService.getTrialBalance();
 
       setInvoices(inv);
