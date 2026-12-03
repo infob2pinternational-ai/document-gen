@@ -1469,11 +1469,30 @@ class FinanceService {
     let running = 0;
     const entries: BankBookEntry[] = [];
 
+    // The screens pass a bank_accounts.id, but journal lines carry the bank's
+    // ledger head (account_head_id) and that head's code. Match on all of them.
+    const matchIds = new Set<string>();
+    if (bankAccountId) {
+      matchIds.add(bankAccountId);
+      try {
+        const rawAccounts: BankAccount[] = JSON.parse(localStorage.getItem(STORAGE_KEYS.BANK_ACCOUNTS) || '[]');
+        const bank = rawAccounts.find(b => b.id === bankAccountId || b.account_head_id === bankAccountId);
+        if (bank) {
+          matchIds.add(bank.id);
+          if (bank.account_head_id) {
+            matchIds.add(bank.account_head_id);
+            const head = this.getAccountHeads().find(h => h.id === bank.account_head_id);
+            if (head?.code) matchIds.add(head.code);
+          }
+        }
+      } catch { /* fall back to the raw id */ }
+    }
+
     [...journals].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()).forEach(j => {
       j.lines.forEach(l => {
         let matchesBank = false;
         if (bankAccountId) {
-          matchesBank = l.account_id === bankAccountId || l.account_code === bankAccountId;
+          matchesBank = matchIds.has(l.account_id) || (!!l.account_code && matchIds.has(l.account_code));
         } else {
           matchesBank = l.account_id === 'ah-1002' || l.account_code === '1002' || l.account_code?.startsWith('1002') || l.account_id?.startsWith('ah-1002');
         }
