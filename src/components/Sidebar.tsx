@@ -34,7 +34,8 @@ import {
   Sparkles,
   PhoneCall,
   CalendarCheck,
-  Mail
+  Mail,
+  ListTodo
 } from 'lucide-react';
 import type { CompanyProfile, AppTheme } from '../types';
 import { metricsService } from '../services/metricsService';
@@ -144,6 +145,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       title: 'WORKSPACE',
       items: [
+        { id: 'my-day', label: 'My Day', icon: ListTodo },
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'leads', label: 'Leads', icon: Target, badge: leadCount > 0 ? leadCount : undefined },
         { id: 'customers', label: 'Customers', icon: Users },
