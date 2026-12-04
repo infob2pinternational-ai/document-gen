@@ -1124,7 +1124,6 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
           isOpen={saveLeadModalOpen}
           onClose={() => setSaveLeadModalOpen(false)}
           conversation={activeConv}
-          messages={messages}
           userEmail={userEmail}
           companyId={companyId}
           onSaved={(savedLead) => {

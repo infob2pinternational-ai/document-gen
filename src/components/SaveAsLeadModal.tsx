@@ -1,18 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { WhatsAppConversation, WhatsAppMessage, Lead, LeadPriority } from '../types';
+import type { WhatsAppConversation, Lead, LeadPriority } from '../types';
 import { LEAD_SERVICE_OPTIONS, SERVICE_SUB_DIVISIONS } from '../types';
 import { UserPlus, X, AlertCircle } from 'lucide-react';
 import { leadService } from '../services/leadService';
 import { whatsappService } from '../services/whatsappService';
-import { leadNotesFromChat } from '../utils/whatsappInbox';
 
 interface SaveAsLeadModalProps {
   isOpen: boolean;
   onClose: () => void;
   conversation: WhatsAppConversation | null;
-  /** The open chat's messages: the notes are prefilled with what the customer wrote. */
-  messages?: WhatsAppMessage[];
   userEmail: string;
   companyId?: string;
   onSaved: (lead: Lead) => void;
@@ -25,7 +22,6 @@ export const SaveAsLeadModal: React.FC<SaveAsLeadModalProps> = ({
   isOpen,
   onClose,
   conversation,
-  messages = [],
   userEmail,
   companyId,
   onSaved
@@ -52,16 +48,17 @@ export const SaveAsLeadModal: React.FC<SaveAsLeadModalProps> = ({
       setCustomerName(conversation.customer_name || '');
       setPhone(conversation.phone || '');
       setCompanyName(conversation.company_name || '');
-      setNotes(leadNotesFromChat(messages));
+      setNotes('');
       setServiceRequired(SERVICE_OPTIONS[0].value);
       setVanType('');
       setCampaignLocation('');
       setPriority('WARM');
       setError(null);
     }
-    // Prefilled once when the form opens; a new message arriving must not wipe what staff typed.
+    // Prefilled once when the form opens (or another chat is chosen). The chat list refreshes
+    // in the background with new copies of the same conversation; that must not wipe what staff typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, conversation]);
+  }, [isOpen, conversation?.id]);
 
   if (!isOpen || !conversation) return null;
 
