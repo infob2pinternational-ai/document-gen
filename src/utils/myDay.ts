@@ -133,3 +133,23 @@ export function buildDaySections(input: DayInput): DaySection[] {
   ];
   return sections.filter(section => section.items.length > 0);
 }
+
+/** Friendly opening line for My Day. `hour` is the hour in India (0-23). */
+export function dayGreeting(hour: number, email: string | undefined, totalItems: number): { headline: string; line: string } {
+  const period = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const first = firstNameFromEmail(email);
+  const headline = first ? `${period}, ${first}!` : `${period}!`;
+  const line = totalItems === 0
+    ? 'Nothing is waiting for you today. Enjoy your day!'
+    : totalItems === 1
+      ? 'You have one thing to take care of today. Have a wonderful day!'
+      : `You have ${totalItems} things to take care of today. Have a wonderful day!`;
+  return { headline, line };
+}
+
+function firstNameFromEmail(email?: string): string {
+  if (!email) return '';
+  const local = email.split('@')[0].split(/[._-]+/).filter(Boolean)[0] || '';
+  if (!local || /\d/.test(local)) return '';
+  return local.charAt(0).toUpperCase() + local.slice(1).toLowerCase();
+}

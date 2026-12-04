@@ -3,7 +3,7 @@ import type { Document } from '../types';
 import { officeService } from '../services/officeService';
 import { telecallingService } from '../services/telecallingService';
 import { getKolkataToday } from '../utils/dateUtils';
-import { buildDaySections, type DayItem } from '../utils/myDay';
+import { buildDaySections, dayGreeting, type DayItem } from '../utils/myDay';
 import { AlertTriangle, ChevronRight, Sun } from 'lucide-react';
 
 interface MyDayProps {
@@ -53,6 +53,8 @@ export const MyDay: React.FC<MyDayProps> = ({ userEmail, isOwnerOrAdmin, company
   }), [today, isOwnerOrAdmin, userEmail, companyId, documents, callbackEntries, tick]);
 
   const total = sections.reduce((n, s) => n + s.items.length, 0);
+  const indiaHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+  const greeting = dayGreeting(indiaHour, userEmail, total);
 
   const open = (item: DayItem) => setCurrentTab(item.tab);
 
@@ -61,10 +63,9 @@ export const MyDay: React.FC<MyDayProps> = ({ userEmail, isOwnerOrAdmin, company
       <div className="glass-panel" style={{ padding: '1rem 1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
         <Sun size={22} color="#f59e0b" />
         <div>
-          <h1 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>My Day</h1>
-          <p style={{ margin: '0.15rem 0 0', fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
-            {formatToday(today)} · {total === 0 ? 'Nothing pending. Good start.' : `${total} thing${total === 1 ? '' : 's'} to do`}
-          </p>
+          <h1 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>{greeting.headline}</h1>
+          <p style={{ margin: '0.2rem 0 0', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>{greeting.line}</p>
+          <p style={{ margin: '0.15rem 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>{formatToday(today)}</p>
         </div>
       </div>
 
