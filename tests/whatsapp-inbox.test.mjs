@@ -104,3 +104,17 @@ test('a WhatsApp chat becomes a "not called yet" Daily Entry with its latest mes
   assert.equal(bare.contact_person, null);
   assert.equal(bare.feedback, 'WhatsApp enquiry');
 });
+
+test('Save as Lead notes are the customer\'s own recent messages, oldest first, not our last reply', () => {
+  const notes = inbox.leadNotesFromChat([
+    { sender_type: 'customer', text: 'LED wall rate?', timestamp: '2026-11-29T10:00:00Z' },
+    { sender_type: 'staff', text: '110 per sq.ft', timestamp: '2026-11-29T11:00:00Z' },
+    { sender_type: 'customer', text: '📷 Photo (open Bizylead to view)', timestamp: '2026-11-29T12:00:00Z' },
+    { sender_type: 'customer', text: 'Need it on 20 Dec in Kochi', timestamp: '2026-11-29T11:30:00Z' },
+    { sender_type: 'system', text: 'Chat assigned', timestamp: '2026-11-29T13:00:00Z' },
+  ]);
+  assert.equal(notes, 'LED wall rate?\nNeed it on 20 Dec in Kochi\n📷 Photo');
+  assert.equal(inbox.leadNotesFromChat([{ sender_type: 'staff', text: 'Hi', timestamp: '2026-11-29T10:00:00Z' }]), '');
+  const many = Array.from({ length: 8 }, (_, i) => ({ sender_type: 'customer', text: `m${i}`, timestamp: `2026-11-29T10:0${i}:00Z` }));
+  assert.equal(inbox.leadNotesFromChat(many), 'm3\nm4\nm5\nm6\nm7', 'only the last five');
+});

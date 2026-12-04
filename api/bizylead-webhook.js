@@ -273,7 +273,15 @@ export default async function handler(req, res) {
     // photos, files, button replies...) used to be dropped here because it has no text.
     const described = singleData.messageType ? describeInboundMessage(singleData) : (text ? { text, messageType: 'text' } : null);
 
-    if (phone && described) {
+    // A reply typed in the WhatsApp Business app on the business phone comes back as a "message"
+    // event too, but sent FROM the business: it carries the business's own number id
+    // (senderPhoneNumberId) and the customer as receiverPhoneNumber. A customer's message carries
+    // recipientPhoneNumberId instead. These replies used to be stored as customer messages.
+    const outgoing = Boolean(singleData.senderPhoneNumberId) ||
+      (Boolean(singleData.receiverPhoneNumber) && !singleData.recipientPhoneNumberId);
+    const chatPhone = outgoing ? (singleData.receiverPhoneNumber || phone) : phone;
+
+    if (chatPhone && described) {
       const rawTs = singleData.messageTimestamp || singleData.timestamp;
       let isoTs = new Date().toISOString();
       if (rawTs) {
@@ -285,7 +293,8 @@ export default async function handler(req, res) {
         }
       }
       incomingMessages.push({
-        from: phone,
+        from: chatPhone,
+        outgoing,
         text: described.text,
         messageType: described.messageType,
         attachmentType: described.attachmentType,
@@ -365,8 +374,19 @@ export default async function handler(req, res) {
       // (An id we generated ourselves carries no such guarantee.) If the lookup itself fails we
       // carry on and store the message: a duplicate is better than a lost customer message.
       if (!String(waMsgId).startsWith('bizy_')) {
-        const existing = await supabaseRest(`whatsapp_messages?wa_message_id=eq.${encodeURIComponent(String(waMsgId))}&select=id&limit=1`);
+        const existing = await supabaseRest(`whatsapp_messages?wa_message_id=eq.${encodeURIComponent(String(waMsgId))}&select=id,raw_payload&limit=1`);
         if (Array.isArray(existing) && existing.length > 0) {
+          // A "Reply sent from Bizylead (text not available)" placeholder gets the real text.
+          if (msg.outgoing && existing[0].raw_payload?.sentFromBizylead === true) {
+            await supabaseRest(`whatsapp_messages?id=eq.${encodeURIComponent(existing[0].id)}`, 'PATCH', {
+              sender_name: 'WhatsApp app',
+              message_type: msg.messageType || 'text',
+              text: textContent,
+              attachment_type: msg.attachmentType || null,
+              attachment_name: msg.attachmentName || null,
+              raw_payload: msg.media ? { media: msg.media } : null
+            }).catch(() => {});
+          }
           duplicateMessages++;
           continue;
         }
@@ -378,11 +398,15 @@ export default async function handler(req, res) {
         const existingConvs = await supabaseRest(`whatsapp_conversations?phone=eq.${phone91}&select=id,unread_count,company_id`);
         if (existingConvs && existingConvs.length > 0) {
           convId = existingConvs[0].id;
-          const currentUnread = (existingConvs[0].unread_count || 0) + 1;
-          const patchBody = {
+          // Our own reply is not unread and does not reopen a resolved chat.
+          const patchBody = msg.outgoing ? {
             last_message: textContent,
             last_message_at: new Date().toISOString(),
-            unread_count: currentUnread,
+            updated_at: new Date().toISOString()
+          } : {
+            last_message: textContent,
+            last_message_at: new Date().toISOString(),
+            unread_count: (existingConvs[0].unread_count || 0) + 1,
             status: 'open',   // a new customer message reopens a resolved chat
             updated_at: new Date().toISOString()
           };
@@ -393,11 +417,11 @@ export default async function handler(req, res) {
         } else {
           const newConv = await supabaseRest('whatsapp_conversations', 'POST', {
             company_id: defaultCompanyId,
-            customer_name: customerName,
+            customer_name: msg.outgoing ? 'WhatsApp Customer' : customerName,
             phone: phone91,
             last_message: textContent,
             last_message_at: new Date().toISOString(),
-            unread_count: 1,
+            unread_count: msg.outgoing ? 0 : 1,
             status: 'open'
           });
           convId = newConv?.[0]?.id;
@@ -413,14 +437,14 @@ export default async function handler(req, res) {
           conversation_id: convId,
           company_id: defaultCompanyId,
           wa_message_id: waMsgId,
-          sender_type: 'customer',
-          sender_name: customerName,
+          sender_type: msg.outgoing ? 'staff' : 'customer',
+          sender_name: msg.outgoing ? 'WhatsApp app' : customerName,
           message_type: msg.messageType || 'text',
           text: textContent,
           attachment_type: msg.attachmentType || null,
           attachment_name: msg.attachmentName || null,
           raw_payload: msg.media ? { media: msg.media } : null,
-          status: 'delivered',
+          status: msg.outgoing ? 'sent' : 'delivered',
           created_at: new Date().toISOString()
         }).catch(() => null);
       }

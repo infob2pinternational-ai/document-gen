@@ -615,6 +615,13 @@
 .wa-field { display: flex; flex-direction: column; gap: 0.35rem; }
 .wa-field label { font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
 .wa-field input { width: 100%; height: 40px; padding: 0 0.75rem; border-radius: 10px; font-size: 0.85rem; }
+.wa-field select { width: 100%; height: 40px; padding: 0 0.6rem; border-radius: 10px; font-size: 0.85rem; font-weight: 600; }
+.wa-field textarea { width: 100%; padding: 0.55rem 0.75rem; border-radius: 10px; font-size: 0.85rem; resize: vertical; font-family: inherit; }
+.wa-req { color: #ef4444; }
+/* Add to Daily Entry: the same fields as the Daily Entry screen. */
+.wa-modal.wa-entry-modal { max-width: 900px; max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.wa-entry-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+.wa-entry-modal .wa-services-grid { max-height: none; }
 
 @keyframes wa-pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes wa-fade-in { from { opacity: 0; } to { opacity: 1; } }

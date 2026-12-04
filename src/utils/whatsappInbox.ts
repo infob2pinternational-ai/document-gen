@@ -118,6 +118,24 @@ export function withoutMediaHint(text?: string | null): string {
 }
 
 /** A Daily Calling entry for a WhatsApp contact: not called yet, with their latest message as the note. */
+/**
+ * Notes for "Save as Lead": what the customer actually wrote, oldest first (their last few text
+ * messages), not the chat's last message, which is often our own reply or a "Photo" label.
+ */
+export function leadNotesFromChat(
+  messages: Pick<WhatsAppMessage, 'sender_type' | 'text' | 'timestamp' | 'created_at'>[],
+  limit = 5
+): string {
+  return messages
+    .filter(m => m.sender_type === 'customer')
+    .map(m => ({ at: Date.parse(m.timestamp || m.created_at || '') || 0, text: (m.text || '').replace(MEDIA_HINT_TEXT, '').trim() }))
+    .filter(m => m.text)
+    .sort((a, b) => a.at - b.at)
+    .slice(-limit)
+    .map(m => m.text.length > 300 ? `${m.text.slice(0, 300)}…` : m.text)
+    .join('\n');
+}
+
 export function dailyEntryFromChat(
   conv: Pick<WhatsAppConversation, 'customer_name' | 'company_name' | 'phone'>,
   messages: Pick<WhatsAppMessage, 'sender_type' | 'text' | 'timestamp' | 'created_at'>[],

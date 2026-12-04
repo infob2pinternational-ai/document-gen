@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { WhatsAppConversation, Lead, LeadPriority } from '../types';
+import type { WhatsAppConversation, WhatsAppMessage, Lead, LeadPriority } from '../types';
 import { UserPlus, X, AlertCircle } from 'lucide-react';
 import { leadService } from '../services/leadService';
 import { whatsappService } from '../services/whatsappService';
+import { leadNotesFromChat } from '../utils/whatsappInbox';
 
 interface SaveAsLeadModalProps {
   isOpen: boolean;
   onClose: () => void;
   conversation: WhatsAppConversation | null;
+  /** The open chat's messages: the notes are prefilled with what the customer wrote. */
+  messages?: WhatsAppMessage[];
   userEmail: string;
   companyId?: string;
   onSaved: (lead: Lead) => void;
@@ -28,6 +31,7 @@ export const SaveAsLeadModal: React.FC<SaveAsLeadModalProps> = ({
   isOpen,
   onClose,
   conversation,
+  messages = [],
   userEmail,
   companyId,
   onSaved
@@ -53,12 +57,14 @@ export const SaveAsLeadModal: React.FC<SaveAsLeadModalProps> = ({
       setCustomerName(conversation.customer_name || '');
       setPhone(conversation.phone || '');
       setCompanyName(conversation.company_name || '');
-      setNotes(conversation.last_message || '');
+      setNotes(leadNotesFromChat(messages));
       setServiceRequired(SERVICE_OPTIONS[0]);
       setCampaignLocation('');
       setPriority('WARM');
       setError(null);
     }
+    // Prefilled once when the form opens; a new message arriving must not wipe what staff typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, conversation]);
 
   if (!isOpen || !conversation) return null;

@@ -154,6 +154,55 @@ test('webhook: a new inbound message is stored once and reported as success', as
   assert.equal(posted(calls, 'whatsapp_messages')[0].body.wa_message_id, 'wamid.IN1');
 });
 
+// A reply typed in the WhatsApp Business app on the business phone, as Bizylead reports it.
+const fromPhoneApp = { event: 'message', data: {
+  content: { text: 'LED wall is 110 per sq.ft' }, messageId: 'wamid.OUT1', senderName: '', messageType: 'text',
+  messageTimestamp: '1796365278', senderPhoneNumber: '919961143392', receiverPhoneNumber: '919961143392',
+  senderPhoneNumberId: '992427143955673'
+} };
+
+test('webhook: a reply sent from the business phone is stored as ours, not as the customer\'s', async () => {
+  const calls = fakeHttps(webhookRoute());
+  const res = response();
+  await bizylead(request(fromPhoneApp), res);
+  assert.equal(res.body.success, true);
+  const [stored] = posted(calls, 'whatsapp_messages');
+  assert.equal(stored.body.sender_type, 'staff');
+  assert.equal(stored.body.sender_name, 'WhatsApp app');
+  assert.equal(stored.body.status, 'sent');
+  assert.equal(stored.body.text, 'LED wall is 110 per sq.ft');
+  assert.equal(posted(calls, 'whatsapp_conversations')[0].body.unread_count, 0, 'our own reply is not unread');
+});
+
+test('webhook: a reply from the business phone does not raise unread or reopen the chat', async () => {
+  const calls = fakeHttps(call => {
+    if (call.url.includes('/whatsapp_conversations?phone=eq.919961143392') && call.method === 'GET') return { json: [{ id: 'conv-9', unread_count: 0, company_id: company }] };
+    return webhookRoute()(call);
+  });
+  await bizylead(request(fromPhoneApp), response());
+  const patch = calls.find(call => call.method === 'PATCH' && call.url.includes('/whatsapp_conversations?id=eq.conv-9'));
+  assert.ok(patch);
+  assert.equal('unread_count' in patch.body, false);
+  assert.equal('status' in patch.body, false);
+  assert.equal(patch.body.last_message, 'LED wall is 110 per sq.ft');
+});
+
+test('webhook: a customer message is still stored as the customer\'s', async () => {
+  const calls = fakeHttps(webhookRoute());
+  await bizylead(request({ event: 'message', data: { ...inbound, recipientPhoneNumberId: '992427143955673' } }), response());
+  assert.equal(posted(calls, 'whatsapp_messages')[0].body.sender_type, 'customer');
+  assert.equal(posted(calls, 'whatsapp_conversations')[0].body.unread_count, 1);
+});
+
+test('webhook: a Bizylead placeholder gets the real text once the phone reply arrives', async () => {
+  const calls = fakeHttps(webhookRoute({ existing: [{ id: 'ph-1', raw_payload: { sentFromBizylead: true } }] }));
+  await bizylead(request(fromPhoneApp), response());
+  const patch = calls.find(call => call.method === 'PATCH' && call.url.includes('/whatsapp_messages?id=eq.ph-1'));
+  assert.ok(patch);
+  assert.equal(patch.body.text, 'LED wall is 110 per sq.ft');
+  assert.equal(posted(calls, 'whatsapp_messages').length, 0);
+});
+
 test('webhook: a repeated delivery is skipped and does not raise the unread count again', async () => {
   const calls = fakeHttps(webhookRoute({ existing: [{ id: 'already-stored' }] }));
   const res = response();
