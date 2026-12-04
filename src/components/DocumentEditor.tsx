@@ -7,6 +7,7 @@ import { LineItemModal } from './LineItemModal';
 import { DocumentSuccessDialog } from './DocumentSuccessDialog';
 import { DocumentPreview } from './DocumentPreview';
 import { calculateDocumentTotals, normalizeAdvance, calculateBalanceDue } from '../utils/calculations';
+import { numberingRule, nextDocumentNumber, numberForNewDocument, numberAfterPrefix } from '../utils/documentNumbering';
 import { shareDocumentViaWhatsApp } from '../utils/whatsappShare';
 import {
   getDraftKey,
@@ -339,6 +340,9 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         setItems(f.items);
         setDraftRestoredNotice(true);
         hasInitializedRef.current = true;
+        // A new document's draft may hold a number someone has used since:
+        // take the next free number now.
+        if (!documentToEdit) generateSequenceNumber(restoredType);
         return;
       }
     }
@@ -375,6 +379,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       setItems(draftToRestore.items);
       setDraftRestoredNotice(true);
       hasInitializedRef.current = true;
+      if (!documentToEdit) generateSequenceNumber(restoredType);
     } else if (documentToEdit) {
       // Editing Mode
       const loadDocData = async () => {
@@ -508,37 +513,12 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
     draftSaver
   ]);
 
-  // Sequence generator
+  // Sequence generator: the next free number for the type, from the
+  // company's saved documents (prefix matched without regard to case).
   const generateSequenceNumber = async (type: DocumentType) => {
     if (!activeProfile) return;
     const requestId = ++sequenceRequestRef.current;
-    
-    let prefix = 'INV/';
-    let startSeq = 1001;
-
-    if (type === 'invoice') {
-      prefix = activeProfile.invoice_prefix || 'INV/';
-      startSeq = Number(activeProfile.invoice_start_number) || 1001;
-    } else if (type === 'proforma_invoice') {
-      prefix = activeProfile.proforma_prefix || 'PI/';
-      startSeq = Number(activeProfile.proforma_start_number) || 1001;
-    } else if (type === 'quotation') {
-      prefix = activeProfile.quotation_prefix || 'QTN/';
-      startSeq = Number(activeProfile.quotation_start_number) || 1001;
-    } else if (type === 'work_order') {
-      prefix = activeProfile.work_order_prefix || 'WO/';
-      startSeq = Number(activeProfile.work_order_start_number) || 1001;
-    } else if (type === 'non_tax_invoice') {
-      prefix = activeProfile.non_tax_prefix || activeProfile.invoice_prefix || 'INV/';
-      startSeq = Number(activeProfile.non_tax_start_number) || Number(activeProfile.invoice_start_number) || 1001;
-    }
-
-    // Set immediate non-blank default - only if no newer request has
-    // been issued since this one started (guards the synchronous part
-    // too, in case multiple calls somehow queue before any await returns).
-    if (sequenceRequestRef.current !== requestId) return;
-    setSequenceNumber(startSeq);
-    setDocNumber(`${prefix}${startSeq}`);
+    const rule = numberingRule(activeProfile, type);
 
     try {
       const allDocs = await dbService.getDocuments(activeProfile.id);
@@ -546,32 +526,18 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       // request was in flight - discard this result rather than let it
       // overwrite the correct, newer one.
       if (sequenceRequestRef.current !== requestId) return;
-      
-      let maxExistingSeq = 0;
-      allDocs.forEach(d => {
-        if (d.document_number && d.document_number.startsWith(prefix)) {
-          const numPart = d.document_number.substring(prefix.length).trim();
-          const parsed = parseInt(numPart, 10);
-          if (!isNaN(parsed) && parsed > maxExistingSeq) {
-            maxExistingSeq = parsed;
-          }
-        }
-      });
-
-      let nextSeq = Math.max(startSeq, maxExistingSeq + 1);
-
-      while (allDocs.some(d => d.document_number === `${prefix}${nextSeq}`)) {
-        nextSeq++;
-      }
-
-      setSequenceNumber(nextSeq);
-      setDocNumber(`${prefix}${nextSeq}`);
+      const next = nextDocumentNumber(allDocs, rule);
+      setSequenceNumber(next.sequence);
+      setDocNumber(next.number);
     } catch (err) {
       console.error('Error generating sequence:', err);
+      // Could not read saved documents: show the start number for now;
+      // the number is checked again when the document is saved.
+      if (sequenceRequestRef.current !== requestId) return;
+      setSequenceNumber(rule.start);
+      setDocNumber(`${rule.prefix}${rule.start}`);
     }
   };
-
-
 
   // Customer dropdown select
   const handleCustomerChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -683,12 +649,37 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         }
       }
 
+      // Re-check the number just before saving: another user may have
+      // saved this number since the form opened, or a draft may be old.
+      // A new document then takes the next free number instead of failing.
+      let finalDocNumber = docNumber.trim();
+      let finalSequence = sequenceNumber;
+      {
+        const savedDocs = await dbService.getDocuments(activeProfile.id);
+        const rule = numberingRule(activeProfile, docType);
+        if (documentToEdit) {
+          if (savedDocs.some(d => d.id !== docId && (d.document_number || '').trim().toLowerCase() === finalDocNumber.toLowerCase())) {
+            throw new Error(`Document number ${finalDocNumber} is already used by another document. Please change it.`);
+          }
+          finalSequence = numberAfterPrefix(finalDocNumber, rule.prefix) ?? sequenceNumber;
+        } else {
+          const checked = numberForNewDocument(finalDocNumber, savedDocs, rule, docId);
+          if (checked.changed && finalDocNumber) {
+            alert(`${finalDocNumber} was already used, so this document is saved as ${checked.number}.`);
+          }
+          finalDocNumber = checked.number;
+          finalSequence = checked.sequence;
+          setDocNumber(finalDocNumber);
+          setSequenceNumber(finalSequence);
+        }
+      }
+
       const docPayload: Document = {
         id: docId,
         company_id: activeProfile.id,
         document_type: docType,
-        document_number: docNumber,
-        sequence_number: sequenceNumber,
+        document_number: finalDocNumber,
+        sequence_number: finalSequence,
         date,
         customer_id: finalCustomerId || undefined,
         customer_name: customerName,

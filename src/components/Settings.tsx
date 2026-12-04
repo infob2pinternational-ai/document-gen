@@ -931,69 +931,8 @@ export const Settings: React.FC<SettingsProps> = ({
                 </div>
               </div>
 
-              {/* Sequencing Settings */}
-              <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                <h3 style={{ fontSize: '1.1rem' }}>Unified Prefix & Auto-Sequencing</h3>
-                
-                {!((name || activeProfile?.name || '').toLowerCase().includes('international')) && (
-                  <div className="grid-2">
-                    <div className="form-group">
-                      <label className="form-label">Tax Invoice Prefix</label>
-                      <input type="text" value={invoicePrefix} onChange={(e) => setInvoicePrefix(e.target.value)} />
-                    </div>
-                    <div className="form-group">
-                      <label className="form-label">Tax Invoice Start Number</label>
-                      <input type="number" value={invoiceStart} onChange={(e) => setInvoiceStart(Number(e.target.value))} />
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid-2">
-                  <div className="form-group">
-                    <label className="form-label">Proforma Invoice Prefix</label>
-                    <input type="text" value={proformaPrefix} onChange={(e) => setProformaPrefix(e.target.value)} />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Proforma Start Number</label>
-                    <input type="number" value={proformaStart} onChange={(e) => setProformaStart(Number(e.target.value))} />
-                  </div>
-                </div>
-
-                <div className="grid-2">
-                  <div className="form-group">
-                    <label className="form-label">Quotation Prefix</label>
-                    <input type="text" value={quotationPrefix} onChange={(e) => setQuotationPrefix(e.target.value)} />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Quotation Start Number</label>
-                    <input type="number" value={quotationStart} onChange={(e) => setQuotationStart(Number(e.target.value))} />
-                  </div>
-                </div>
-
-                <div className="grid-2">
-                  <div className="form-group">
-                    <label className="form-label">Work Order Prefix</label>
-                    <input type="text" value={workOrderPrefix} onChange={(e) => setWorkOrderPrefix(e.target.value)} />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Work Order Start Number</label>
-                    <input type="number" value={workOrderStart} onChange={(e) => setWorkOrderStart(Number(e.target.value))} />
-                  </div>
-                </div>
-
-                {!((name || activeProfile?.name || '').toLowerCase().includes('inter-media') || (name || activeProfile?.name || '').toLowerCase().includes('inter media')) && (
-                  <div className="grid-2">
-                    <div className="form-group">
-                      <label className="form-label">{((name || activeProfile?.name || '').toLowerCase().includes('international')) ? 'Invoice Prefix' : 'Non-Tax Invoice Prefix'}</label>
-                      <input type="text" value={nonTaxPrefix} onChange={(e) => setNonTaxPrefix(e.target.value)} />
-                    </div>
-                    <div className="form-group">
-                      <label className="form-label">{((name || activeProfile?.name || '').toLowerCase().includes('international')) ? 'Invoice Start Number' : 'Non-Tax Invoice Start Number'}</label>
-                      <input type="number" value={nonTaxStart} onChange={(e) => setNonTaxStart(Number(e.target.value))} />
-                    </div>
-                  </div>
-                )}
-              </div>
+              {/* Document numbers follow on automatically from the saved documents;
+                  the prefixes and start numbers stay stored on the profile. */}
 
               {/* Submit Buttons */}
               <div className="btn-row">
