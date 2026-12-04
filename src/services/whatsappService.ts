@@ -8,7 +8,7 @@ import type {
   Lead 
 } from '../types';
 import { supabase, isCloudActive, dbService } from './db';
-import { normalizeIndianPhone } from '../utils/whatsappShare';
+import { normalizeIndianPhone, documentShareLink } from '../utils/whatsappShare';
 import { normalizeAdvance, calculateBalanceDue } from '../utils/calculations';
 import { leadService } from './leadService';
 
@@ -365,7 +365,7 @@ class WhatsAppService {
       : `\n`;
 
     const baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
-    const shareLink = `${baseUrl}/doc/${doc.id}`;
+    const shareLink = documentShareLink(doc, baseUrl);
 
     const isIntl = (companyName || '').toLowerCase().includes('international');
     let docTypeLabel = 'Document';

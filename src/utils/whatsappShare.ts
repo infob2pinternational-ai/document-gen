@@ -27,6 +27,11 @@ export function normalizeIndianPhone(phone: string): string {
  * (shares a link to the public document view) rather than introducing
  * PDF file sharing - that's an explicitly later, separate decision.
  */
+/** Public link to a document: by its number (/doc/Qt-2026-277) when the database has set one, else by id. */
+export function documentShareLink(doc: Pick<Document, 'id' | 'share_slug'>, baseUrl: string): string {
+  return `${baseUrl}/doc/${doc.share_slug ? encodeURIComponent(doc.share_slug) : doc.id}`;
+}
+
 export function buildWhatsAppDocumentMessage(
   doc: Document,
   companyName: string
@@ -41,7 +46,7 @@ export function buildWhatsAppDocumentMessage(
       `Balance Due: ₹${balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n\n`
     : `\n`;
   const baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
-  const shareLink = baseUrl + '/doc/' + doc.id;
+  const shareLink = documentShareLink(doc, baseUrl);
 
   const isIntl = (companyName || '').toLowerCase().includes('international');
   let docTypeLabel = 'Document';

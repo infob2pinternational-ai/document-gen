@@ -74,6 +74,8 @@ export interface Document {
   document_type: DocumentType;
   document_number: string;
   sequence_number: number;
+  /** URL-safe document number for share links (/doc/Qt-2026-277); set by the database. */
+  share_slug?: string | null;
   customer_id?: string;
   customer_name: string;
   customer_email?: string;

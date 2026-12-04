@@ -34,7 +34,7 @@ export async function loadWhatsAppService() {
     './apiAuth': "export async function authenticatedHeaders() { return { Authorization: 'Bearer test-token' }; }",
     // No cloud unless a test sets globalThis.__waTestSupabase to a fake client.
     './db': 'export const supabase = new Proxy({}, { get: (_, key) => globalThis.__waTestSupabase?.[key] }); export const isCloudActive = () => !!globalThis.__waTestSupabase; export const dbService = {};',
-    '../utils/whatsappShare': 'export const normalizeIndianPhone = x => x;',
+    '../utils/whatsappShare': 'export const normalizeIndianPhone = x => x; export const documentShareLink = (d, base) => base + "/doc/" + (d.share_slug ? encodeURIComponent(d.share_slug) : d.id);',
     '../utils/calculations': 'export const normalizeAdvance = x => Number(x) || 0; export const calculateBalanceDue = (x,y) => x-y;',
     './leadService': 'export const leadService = { addLeadActivity: async () => {} };',
   };

@@ -291,7 +291,10 @@ function App() {
 
     if (path.startsWith('/doc/') || path.startsWith('/view/')) {
       const parts = path.split('/');
-      viewId = parts[2] || null;
+      const key = parts[2] ? decodeURIComponent(parts[2]) : null;
+      // /doc/<uuid> (older links) or /doc/<document number> (share_slug).
+      if (key && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)) docNumber = key;
+      else viewId = key;
     } else if (path.startsWith('/q/')) {
       const parts = path.split('/');
       docNumber = parts[2] || null;

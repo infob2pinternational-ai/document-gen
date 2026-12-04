@@ -241,12 +241,16 @@ export default async function handler(req, res) {
   const supabaseUrl = process.env.SUPABASE_URL;
   const apiKey = process.env.SUPABASE_ANON_KEY;
 
-  if (supabaseUrl && apiKey && id && UUID_RE.test(String(id))) {
+  // /doc/<uuid> (older links) or /doc/<document number> (share_slug, e.g. Qt-2026-277).
+  const key = id ? String(id).trim() : '';
+  const isUuid = UUID_RE.test(key);
+  const isSlug = !isUuid && /^[A-Za-z0-9._-]{1,80}$/.test(key);
+  if (supabaseUrl && apiKey && (isUuid || isSlug)) {
     try {
       const response = await fetch(`${supabaseUrl}/rest/v1/rpc/get_public_document`, {
         method: 'POST',
         headers: { apikey: apiKey, Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_id: String(id), p_document_number: null })
+        body: JSON.stringify(isUuid ? { p_id: key, p_document_number: null } : { p_id: null, p_document_number: key })
       });
       const bundle = response.ok ? await response.json() : null;
       if (bundle?.document && bundle?.profile) {

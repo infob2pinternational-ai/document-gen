@@ -72,7 +72,7 @@ const { officeService } = await load('../src/services/officeService.ts', {
   './metricsService': asModule('export const metricsService = { notifyChange() {} };'),
   './db': asModule('export const isCloudActive = () => false; export const supabase = null;'),
   './leadService': leadServiceModule,
-  '../utils/whatsappShare': asModule('export const normalizeIndianPhone = x => x;'),
+  '../utils/whatsappShare': asModule('export const normalizeIndianPhone = x => x; export const documentShareLink = (d, base) => base + "/doc/" + (d.share_slug ? encodeURIComponent(d.share_slug) : d.id);'),
   '../utils/uuid': asModule('let seq = 100; export const generateUUID = () => "uuid-" + (seq++);')
 });
 
