@@ -1,8 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { Booking, BookingStatus, Lead, Resource } from '../types';
-import { SERVICE_OPTIONS, SERVICE_SUB_DIVISIONS } from '../types';
+import { SERVICE_SUB_DIVISIONS } from '../types';
 import { officeService } from '../services/officeService';
+
+// The calendar books only these services (the fleet it holds).
+const SERVICE_OPTIONS = ['LED Van Advertising', 'LED Wall', 'Lookwalker'];
+const SERVICE_LABELS: Record<string, string> = { 'LED Van Advertising': 'LED Van', 'LED Wall': 'LED Wall Rental', 'Lookwalker': 'Lookwalker' };
 import { X, Calendar, AlertTriangle } from 'lucide-react';
 
 interface BookingModalProps {
@@ -11,6 +15,8 @@ interface BookingModalProps {
   onClose: () => void;
   onSaved: (b: Booking) => void;
   prefilledLead?: Lead | null;
+  /** Start (and end) date for a new booking, e.g. the day clicked on the calendar. */
+  initialDate?: string;
   userEmail: string;
 }
 
@@ -20,6 +26,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onClose,
   onSaved,
   prefilledLead,
+  initialDate,
   userEmail
 }) => {
   const [customerName, setCustomerName] = useState('');
@@ -38,6 +45,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [conflictError, setConflictError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const saveInProgressRef = useRef(false);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   const resources = officeService.getResources();
 
@@ -126,7 +134,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       const defaultRes = resolveResource(defaultSrv, '3 Side LED Van') || resources[0];
       setResourceId(defaultRes?.id || '');
 
-      const today = new Date().toISOString().split('T')[0];
+      const today = initialDate || new Date().toISOString().split('T')[0];
       setStartDate(today);
       setEndDate(today);
       setLocation('Kerala');
@@ -134,7 +142,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setStatus('CONFIRMED');
       setNotes('');
     }
-  }, [booking, prefilledLead, isOpen]);
+  }, [booking, prefilledLead, isOpen, initialDate]);
 
   const handleServiceChange = (newSrv: string) => {
     setServiceRequired(newSrv);
@@ -227,6 +235,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
       if (!res.success) {
         setConflictError(res.error || 'Resource conflict detected.');
+        requestAnimationFrame(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
         return;
       }
 
@@ -236,7 +245,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       }
     } catch (err) {
       console.error('[BookingModal] Save booking failed:', err);
-      alert('Failed to save booking.');
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Booking was not saved: ${message}`);
     } finally {
       saveInProgressRef.current = false;
       setIsSaving(false);
@@ -262,7 +272,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         {/* Conflict Error Alert */}
         {conflictError && (
-          <div style={{
+          <div ref={errorRef} style={{
             background: 'rgba(239, 68, 68, 0.1)',
             border: '2px solid #ef4444',
             borderRadius: 'var(--radius-sm)',
@@ -305,8 +315,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   style={{ width: '100%', fontSize: '0.85rem' }}
                   required
                 >
-                  {SERVICE_OPTIONS.map(srv => (
-                    <option key={srv} value={srv}>{srv}</option>
+                  {(SERVICE_OPTIONS.includes(serviceRequired) ? SERVICE_OPTIONS : [...SERVICE_OPTIONS, serviceRequired]).map(srv => (
+                    <option key={srv} value={srv}>{SERVICE_LABELS[srv] || srv}</option>
                   ))}
                 </select>
               </div>

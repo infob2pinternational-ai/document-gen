@@ -26,104 +26,44 @@ const NOTIFICATIONS_KEY = 'docgen_notifications';
 // =====================================================================
 // SEED RESOURCES (Configurable B2P Inventory matching CRM Lead Services)
 // =====================================================================
+// The calendar fleet: LED vans/truck, LED wall and lookwalker only. Ids are
+// fixed UUIDs shared with the database's resources table (migration
+// 20261204000002), so bookings can reference them.
+export const CALENDAR_CATEGORIES = ['LED Van Advertising', 'LED Wall', 'Lookwalker'] as const;
+
 export const SEED_RESOURCES: Resource[] = [
-  {
-    id: 'res-van-3side',
-    name: '3 Side LED Van',
-    category: 'LED Van Advertising',
-    description: '3-sided LED screen advertising van with generator & onboard sound',
-    location: 'Kerala Fleet',
-    is_active: true
-  },
-  {
-    id: 'res-van-2side',
-    name: '2 Side LED Van',
-    category: 'LED Van Advertising',
-    description: '2-sided high-brightness LED screen van with sound system',
-    location: 'Kerala Fleet',
-    is_active: true
-  },
-  {
-    id: 'res-van-1side',
-    name: 'Single Side LED Van',
-    category: 'LED Van Advertising',
-    description: 'Single-sided mobile LED display van for targeted promotions',
-    location: 'Kerala Fleet',
-    is_active: true
-  },
-  {
-    id: 'res-truck-3side',
-    name: '3 Side LED Truck',
-    category: 'LED Van Advertising',
-    description: 'Heavy commercial 3-sided LED display truck with hydraulic stage',
-    location: 'Kerala Fleet',
-    is_active: true
-  },
-  {
-    id: 'res-wall-1',
-    name: 'LED Wall',
-    category: 'LED Wall',
-    description: 'Modular high-definition indoor & outdoor LED video wall with truss rigging',
-    location: 'Central Warehouse (Thrissur)',
-    is_active: true
-  },
-  {
-    id: 'res-look-1',
-    name: 'Lookwalker',
-    category: 'Lookwalker',
-    description: 'Illuminated mobile walking billboards with dedicated brand promoter crew',
-    location: 'Kerala Fleet',
-    is_active: true
-  },
-  {
-    id: 'res-marketing-1',
-    name: 'Marketing',
-    category: 'Marketing',
-    description: 'Digital marketing, social media promotions, offline brand activation & marketing strategy',
-    location: 'Head Office',
-    is_active: true
-  },
-  {
-    id: 'res-roadshow-1',
-    name: 'Mobile Roadshow Campaigns',
-    category: 'Mobile Roadshow Campaigns',
-    description: 'Turnkey mobile roadshow campaigns across Kerala districts with crew and logistics',
-    location: 'Kerala Hub',
-    is_active: true
-  },
-  {
-    id: 'res-events-1',
-    name: 'Events & Staging',
-    category: 'Events & Staging',
-    description: 'Complete corporate & public event setup, staging, sound and lighting systems',
-    location: 'Central Warehouse',
-    is_active: true
-  },
-  {
-    id: 'res-signage-1',
-    name: 'Signage & Printing',
-    category: 'Signage & Printing',
-    description: 'Large-format hoardings, flex, vinyl printing, glow signs, and branding fabrication',
-    location: 'Print Production Facility',
-    is_active: true
-  },
-  {
-    id: 'res-billboard-1',
-    name: 'Digital Outdoor Billboard',
-    category: 'Digital Outdoor Billboard',
-    description: 'Prime outdoor digital billboard screens across key transit junctions in Kerala',
-    location: 'Prime Transit Spots',
-    is_active: true
-  },
-  {
-    id: 'res-other-1',
-    name: 'Other Advertising',
-    category: 'Other Advertising',
-    description: 'Custom experiential marketing and specialized promotional advertising campaigns',
-    location: 'Kerala Hub',
-    is_active: true
-  }
+  { id: 'b2b0f1ee-0000-4000-8000-000000000001', name: '3 Side LED Van', category: 'LED Van Advertising', description: '3-sided LED screen advertising van with generator & onboard sound', location: 'Kerala Fleet', is_active: true },
+  { id: 'b2b0f1ee-0000-4000-8000-000000000002', name: '2 Side LED Van', category: 'LED Van Advertising', description: '2-sided high-brightness LED screen van with sound system', location: 'Kerala Fleet', is_active: true },
+  { id: 'b2b0f1ee-0000-4000-8000-000000000003', name: 'Single Side LED Van', category: 'LED Van Advertising', description: 'Single-sided mobile LED display van for targeted promotions', location: 'Kerala Fleet', is_active: true },
+  { id: 'b2b0f1ee-0000-4000-8000-000000000004', name: '3 Side LED Truck', category: 'LED Van Advertising', description: 'Heavy commercial 3-sided LED display truck with hydraulic stage', location: 'Kerala Fleet', is_active: true },
+  { id: 'b2b0f1ee-0000-4000-8000-000000000005', name: 'LED Wall', category: 'LED Wall', description: 'Modular high-definition indoor & outdoor LED video wall with truss rigging', location: 'Central Warehouse (Thrissur)', is_active: true },
+  { id: 'b2b0f1ee-0000-4000-8000-000000000006', name: 'Lookwalker', category: 'Lookwalker', description: 'Illuminated mobile walking billboards with dedicated brand promoter crew', location: 'Kerala Fleet', is_active: true }
 ];
+
+/** Old browser-only resource ids -> the shared fleet ids. */
+export const LEGACY_RESOURCE_IDS: Record<string, string> = {
+  'res-van-3side': 'b2b0f1ee-0000-4000-8000-000000000001', 'res-van-1': 'b2b0f1ee-0000-4000-8000-000000000001',
+  'res-van-2side': 'b2b0f1ee-0000-4000-8000-000000000002', 'res-van-2': 'b2b0f1ee-0000-4000-8000-000000000002',
+  'res-van-1side': 'b2b0f1ee-0000-4000-8000-000000000003', 'res-van-3': 'b2b0f1ee-0000-4000-8000-000000000003',
+  'res-truck-3side': 'b2b0f1ee-0000-4000-8000-000000000004',
+  'res-wall-1': 'b2b0f1ee-0000-4000-8000-000000000005', 'res-wall-2': 'b2b0f1ee-0000-4000-8000-000000000005',
+  'res-look-1': 'b2b0f1ee-0000-4000-8000-000000000006', 'res-look-2': 'b2b0f1ee-0000-4000-8000-000000000006'
+};
+
+const isCalendarCategory = (category?: string) =>
+  category === 'LED Van' || (CALENDAR_CATEGORIES as readonly string[]).includes(category || '');
+
+/** The fleet shown on the calendar: the shared seed plus any extra calendar-category units (valid ids only). */
+function calendarFleet(rows: Resource[]): Resource[] {
+  const map = new Map(SEED_RESOURCES.map(r => [r.id, r]));
+  rows.forEach(r => {
+    const category = r.category || (r as any).type;
+    if (r.id && UUID_REGEX_EARLY.test(r.id) && isCalendarCategory(category)) map.set(r.id, { ...r, category });
+  });
+  return Array.from(map.values());
+}
+
+const UUID_REGEX_EARLY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Helper to format date strings strictly in Asia/Kolkata
 const getTodayStr = () => getKolkataToday();
@@ -307,6 +247,17 @@ function sanitizeOfficeRowForSupabase(table: CrmOfficeTable, row: any) {
       end_date: row.end_date,
       status: row.status || 'CONFIRMED',
       notes: row.notes || '',
+      booking_number: row.booking_number ?? null,
+      resource_name: row.resource_name ?? null,
+      company_name: row.company_name ?? null,
+      customer_phone: row.customer_phone ?? null,
+      lead_number: row.lead_number ?? null,
+      service_required: row.service_required ?? null,
+      vehicle_service_type: row.vehicle_service_type ?? null,
+      location: row.location ?? null,
+      number_of_days: row.number_of_days ?? null,
+      assigned_staff_email: row.assigned_staff_email ?? null,
+      driver_or_operator: row.driver_or_operator ?? null,
       created_at: row.created_at || new Date().toISOString(),
       updated_at: row.updated_at || new Date().toISOString()
     };
@@ -316,6 +267,20 @@ function sanitizeOfficeRowForSupabase(table: CrmOfficeTable, row: any) {
     if (row.lead_id && UUID_REGEX.test(row.lead_id)) {
       payload.lead_id = row.lead_id;
     }
+    return payload;
+  }
+
+  if (table === 'resources') {
+    const payload: any = {
+      id: row.id,
+      name: row.name,
+      type: row.category || row.type || 'Other',
+      category: row.category || row.type || null,
+      description: row.description ?? null,
+      location: row.location ?? null,
+      is_active: row.is_active !== false
+    };
+    if (row.company_id && UUID_REGEX.test(row.company_id)) payload.company_id = row.company_id;
     return payload;
   }
 
@@ -516,11 +481,7 @@ async function hydrateCrmFromCloudNow(companyId: string | undefined, shouldApply
     const [resources, bookings, followUps, quotations] = await otherReads;
     if (!shouldApply()) return;
     if (resources && resources.length > 0) {
-      const legacySeedIds = new Set(['res-van-1', 'res-van-2', 'res-van-3']);
-      const validCloudResources = resources.filter(r => !legacySeedIds.has(r.id) && !r.name?.includes('LED Van 0'));
-      const seedMap = new Map(SEED_RESOURCES.map(r => [r.id, r]));
-      validCloudResources.forEach(r => seedMap.set(r.id, r));
-      localStorage.setItem(RESOURCES_KEY, JSON.stringify(Array.from(seedMap.values())));
+      localStorage.setItem(RESOURCES_KEY, JSON.stringify(calendarFleet(resources)));
     }
     if (bookings) {
       const localBookings = getLocal<Booking[]>(BOOKINGS_KEY, SEED_BOOKINGS);
@@ -584,72 +545,31 @@ export const officeService = {
   // ─── Resources ─────────────────────────────────────────────────────
   getResources(): Resource[] {
     const list = getLocal<Resource[]>(RESOURCES_KEY, SEED_RESOURCES);
-    // Auto-reconcile / upgrade legacy mock seed resources to official B2P fleet & Lead services
-    const hasLegacyPlaceholder = list.some(r =>
-      r.id === 'res-van-1' ||
-      r.id === 'res-van-2' ||
-      r.id === 'res-van-3' ||
-      Boolean(r.name && (r.name.includes('LED Van 01') || r.name.includes('14ft Thrissur') || r.name.includes('16ft Kochi')))
-    );
-    const hasMarketing = list.some(r => r.name === 'Marketing' || r.id === 'res-marketing-1');
-    const has3SideVan = list.some(r => r.name === '3 Side LED Van' || r.id === 'res-van-3side');
-
-    if (hasLegacyPlaceholder || !hasMarketing || !has3SideVan) {
-      const legacySeedIds = new Set(['res-van-1', 'res-van-2', 'res-van-3', 'res-wall-1', 'res-wall-2', 'res-look-1', 'res-look-2']);
-      // Keep any user-created custom resources
-      const customResources = list.filter(r => !legacySeedIds.has(r.id) && !r.name?.startsWith('LED Van 0'));
-      const upgraded = [...SEED_RESOURCES, ...customResources];
-      setLocal(RESOURCES_KEY, upgraded);
-
-      // Remap any legacy bookings in localStorage referencing old seed IDs
+    const fleet = calendarFleet(list);
+    const same = list.length === fleet.length && list.every((r, i) => r.id === fleet[i].id);
+    if (!same) {
+      localStorage.setItem(RESOURCES_KEY, JSON.stringify(fleet));
+      // Bookings saved in this browser under the old ids follow the fleet.
       try {
         const bookingsRaw = localStorage.getItem(BOOKINGS_KEY);
         if (bookingsRaw) {
           const bookings = JSON.parse(bookingsRaw) as Booking[];
           let changed = false;
           bookings.forEach(b => {
-            if (b.resource_id === 'res-van-1') {
-              b.resource_id = 'res-van-3side';
-              b.resource_name = '3 Side LED Van';
-              b.service_required = b.service_required || 'LED Van Advertising';
-              b.vehicle_service_type = '3 Side LED Van';
-              changed = true;
-            } else if (b.resource_id === 'res-van-2') {
-              b.resource_id = 'res-van-2side';
-              b.resource_name = '2 Side LED Van';
-              b.service_required = b.service_required || 'LED Van Advertising';
-              b.vehicle_service_type = '2 Side LED Van';
-              changed = true;
-            } else if (b.resource_id === 'res-van-3') {
-              b.resource_id = 'res-van-1side';
-              b.resource_name = 'Single Side LED Van';
-              b.service_required = b.service_required || 'LED Van Advertising';
-              b.vehicle_service_type = 'Single Side LED Van';
-              changed = true;
-            } else if (b.resource_id === 'res-wall-2') {
-              b.resource_id = 'res-wall-1';
-              b.resource_name = 'LED Wall';
-              b.service_required = b.service_required || 'LED Wall';
-              changed = true;
-            } else if (b.resource_id === 'res-look-2') {
-              b.resource_id = 'res-look-1';
-              b.resource_name = 'Lookwalker';
-              b.service_required = b.service_required || 'Lookwalker';
+            const mapped = LEGACY_RESOURCE_IDS[b.resource_id];
+            if (mapped) {
+              b.resource_id = mapped;
+              b.resource_name = fleet.find(r => r.id === mapped)?.name || b.resource_name;
               changed = true;
             }
           });
-          if (changed) {
-            localStorage.setItem(BOOKINGS_KEY, JSON.stringify(bookings));
-          }
+          if (changed) localStorage.setItem(BOOKINGS_KEY, JSON.stringify(bookings));
         }
       } catch (e) {
         console.warn('[officeService] Error remapping legacy bookings:', e);
       }
-
-      return upgraded;
     }
-
-    return list;
+    return fleet;
   },
 
   async saveResource(resource: Resource): Promise<Resource> {

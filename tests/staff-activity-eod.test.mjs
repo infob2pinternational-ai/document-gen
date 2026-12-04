@@ -341,7 +341,7 @@ test('Step 9 - Test 5: Company tenant isolation in metricsService', async () => 
   await leadService.saveLead({ id: 'la-1', company_id: companyA, customer_name: 'A1', assigned_telecaller_email: 'staff@b2p.com', status: 'new' });
   await leadService.saveLead({ id: 'la-2', company_id: companyA, customer_name: 'A2', assigned_telecaller_email: 'staff@b2p.com', status: 'telecaller_working' });
   await officeService.saveFollowUp({ company_id: companyA, customer_name: 'FA-1', due_date: todayStr, reason: 'Follow-up A' }, 'staff@b2p.com');
-  await officeService.saveBooking({ company_id: companyA, customer_name: 'BA-1', resource_id: 'res-van-3side', resource_name: '3 Side LED Van', start_date: todayStr, end_date: todayStr, location: 'Kochi', number_of_days: 1, status: 'CONFIRMED' }, 'staff@b2p.com');
+  await officeService.saveBooking({ company_id: companyA, customer_name: 'BA-1', resource_id: 'b2b0f1ee-0000-4000-8000-000000000001', resource_name: '3 Side LED Van', start_date: todayStr, end_date: todayStr, location: 'Kochi', number_of_days: 1, status: 'CONFIRMED' }, 'staff@b2p.com');
 
   // Populate Company B
   leadService.setActiveCompany(companyB);

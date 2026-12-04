@@ -10,13 +10,14 @@ import {
   Search, 
   Edit, 
   Trash2,
-  AlertTriangle,
   Truck,
   Layers,
   Users,
-  Calendar,
-  Megaphone
+  Calendar
 } from 'lucide-react';
+
+// KPI card names for the calendar's three services.
+const CATEGORY_LABELS: Record<string, string> = { 'LED Van Advertising': 'LED Van', 'LED Wall': 'LED Wall Rental', 'Lookwalker': 'Lookwalker' };
 
 interface BookingCalendarProps {
   role?: string;
@@ -44,6 +45,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const [resources, setResources] = useState<Resource[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
+  const [newBookingDate, setNewBookingDate] = useState<string | undefined>(undefined);
 
   const refreshData = () => {
     setBookings(officeService.getBookings());
@@ -64,8 +66,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
   };
 
-  const handleOpenAdd = () => {
+  const handleOpenAdd = (date?: string) => {
     setEditingBooking(null);
+    setNewBookingDate(date);
     setModalOpen(true);
   };
 
@@ -144,7 +147,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
         <button
           type="button"
-          onClick={handleOpenAdd}
+          onClick={() => handleOpenAdd()}
           className="btn-primary"
           style={{ padding: '0.5rem 1rem', fontSize: '0.8125rem' }}
         >
@@ -159,15 +162,13 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
         gap: '0.75rem'
       }}>
-        {counts.resourceAvailability.map(resCat => {
+        {counts.resourceAvailability.filter(resCat => CATEGORY_LABELS[resCat.category]).map(resCat => {
           const isVan = resCat.category.includes('Van') || resCat.category.includes('Truck');
           const isWall = resCat.category.includes('Wall');
           const isLookwalker = resCat.category.includes('Lookwalker');
-          const isMarketing = resCat.category.includes('Marketing');
           const icon = isVan ? <Truck size={16} color="var(--brand-blue)" /> :
                        isWall ? <Layers size={16} color="#0284c7" /> :
                        isLookwalker ? <Users size={16} color="#7c3aed" /> :
-                       isMarketing ? <Megaphone size={16} color="#e11d48" /> :
                        <Calendar size={16} color="#64748b" />;
           return (
             <div
@@ -183,7 +184,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                 {icon}
                 <div>
-                  <span style={{ fontSize: '0.8125rem', fontWeight: 700, display: 'block', color: 'var(--text-primary)' }}>{resCat.category}</span>
+                  <span style={{ fontSize: '0.8125rem', fontWeight: 700, display: 'block', color: 'var(--text-primary)' }}>{CATEGORY_LABELS[resCat.category] || resCat.category}</span>
                   <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{resCat.activeBookings}/{resCat.totalUnits} Booked</span>
                 </div>
               </div>
@@ -194,31 +195,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           );
         })}
 
-        {/* Conflicts Badge Card */}
-        <div
-          className="glass-panel"
-          style={{
-            padding: '0.85rem 1.15rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: counts.conflicts > 0 ? 'rgba(254, 242, 242, 0.9)' : 'rgba(255, 255, 255, 0.85)',
-            borderColor: counts.conflicts > 0 ? '#fca5a5' : 'rgba(255, 255, 255, 0.85)'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <AlertTriangle size={16} color={counts.conflicts > 0 ? '#dc2626' : '#10b981'} />
-            <div>
-              <span style={{ fontSize: '0.8125rem', fontWeight: 700, display: 'block', color: counts.conflicts > 0 ? '#dc2626' : 'var(--text-primary)' }}>
-                Resource Conflicts
-              </span>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Overlapped fleet dates</span>
-            </div>
-          </div>
-          <span className={`badge ${counts.conflicts > 0 ? 'badge-danger' : 'badge-success'}`}>
-            {counts.conflicts > 0 ? `${counts.conflicts} CONFLICTS` : '0 Conflicts'}
-          </span>
-        </div>
       </div>
 
       {/* Resource Inventory Filter Pills */}
@@ -242,7 +218,6 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             {(res.category.includes('Van') || res.category.includes('Truck')) && <Truck size={12} />}
             {res.category.includes('Wall') && <Layers size={12} />}
             {res.category.includes('Lookwalker') && <Users size={12} />}
-            {res.category.includes('Marketing') && <Megaphone size={12} />}
             <span>{res.name}</span>
           </button>
         ))}
@@ -328,10 +303,14 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           const dayBookings = getBookingsForDay(dayNum);
           const isToday = new Date().toDateString() === new Date(year, month, dayNum).toDateString();
 
+          const dayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
           return (
             <div
               key={`day-${dayNum}`}
+              onClick={() => handleOpenAdd(dayStr)}
+              title="Click to add a booking on this date"
               style={{
+                cursor: 'pointer',
                 background: isToday ? '#eff6ff' : '#ffffff',
                 minHeight: '100px',
                 padding: '0.4rem',
@@ -366,7 +345,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                   return (
                     <div
                       key={b.id}
-                      onClick={() => handleOpenEdit(b)}
+                      onClick={(e) => { e.stopPropagation(); handleOpenEdit(b); }}
                       title={`${b.booking_number} · ${b.customer_name}\n${b.resource_name}\n${b.location} (${b.start_date} to ${b.end_date})`}
                       style={{
                         background: b.status === 'CONFIRMED' ? '#fee2e2' : b.status === 'TENTATIVE' ? '#fef3c7' : '#f0fdf4',
@@ -477,6 +456,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           isOpen={modalOpen}
           onClose={() => setModalOpen(false)}
           onSaved={() => refreshData()}
+          initialDate={editingBooking ? undefined : newBookingDate}
           userEmail={userEmail}
         />
       )}
