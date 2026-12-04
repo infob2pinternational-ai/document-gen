@@ -34,7 +34,7 @@ const stubs = {
       };
     } };`,
   '../types': 'export const isUnresolvedStatus = () => false;',
-  './fieldVisitService': 'export const REQUIREMENT_OPTIONS = [];',
+  './fieldVisitService': 'export const REQUIREMENT_OPTIONS = []; export const DAILY_ENTRY_SERVICES = [];',
   './sheetsSyncQueue': 'export const getSyncSettings = () => ({}); export const computeBackoffMs = () => 0;'
 };
 for (const [path, stub] of Object.entries(stubs)) source = source.replaceAll(`'${path}'`, JSON.stringify(url(stub)));

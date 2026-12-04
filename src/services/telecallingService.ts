@@ -9,7 +9,7 @@ import type {
 import { isUnresolvedStatus } from '../types';
 import { getSyncSettings, computeBackoffMs } from './sheetsSyncQueue';
 import { getKolkataToday, getCalendarDays } from '../utils/dateUtils';
-import { REQUIREMENT_OPTIONS } from './fieldVisitService';
+import { REQUIREMENT_OPTIONS, DAILY_ENTRY_SERVICES } from './fieldVisitService';
 
 export const DEFAULT_TELECALLING_WEBHOOK_URL =
   'https://script.google.com/macros/s/AKfycbysHw97D_vV3j0yIUI94fPN0ycj_pJCq_No0UGsRZlTaQgLo3sTb5vOON0yRz63idBRVQ/exec';
@@ -40,7 +40,8 @@ export interface CreateTelecallingEntryInput {
   created_by_name?: string | null;
 }
 
-const KNOWN_REQUIREMENTS = new Set<string>(REQUIREMENT_OPTIONS.map(option => option.value));
+// Older entries (and field visits handed to Daily Calling) keep the services they were saved with.
+const KNOWN_REQUIREMENTS = new Set<string>([...REQUIREMENT_OPTIONS, ...DAILY_ENTRY_SERVICES].map(option => option.value));
 
 /** Keeps only the B2P service keys the form offers, de-duplicated, in the order given. */
 export function cleanRequirements(input: string[] | null | undefined): string[] {

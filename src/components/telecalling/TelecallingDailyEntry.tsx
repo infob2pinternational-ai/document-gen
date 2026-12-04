@@ -1248,7 +1248,7 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
               className="input-field"
               value={requirementOther}
               onChange={(e) => setRequirementOther(e.target.value)}
-              placeholder="Describe the other service the customer needs"
+              placeholder="Describe the custom requirement"
               maxLength={300}
               style={{ width: '100%', padding: '0.6rem 0.75rem', fontSize: '0.9rem', marginTop: '0.6rem' }}
             />

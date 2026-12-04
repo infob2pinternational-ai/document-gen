@@ -48,6 +48,17 @@ test('the form offers the 18 B2P services', () => {
   assert.ok(KNOWN.includes('mobile_led_van_advertising') && KNOWN.includes('pr_media_strategy') && KNOWN.includes('other'));
 });
 
+test('Daily Entry offers only the B2P services asked for, LED van services first', () => {
+  assert.deepEqual(fieldVisit.DAILY_ENTRY_SERVICES.map(option => option.label), [
+    'LED Van - Single Side', 'LED Van - 2 Side', 'LED Van - 3 Side', 'LED Truck - 3 Side',
+    'LED Wall Rental', 'Lookwalker', 'LED Van Production', 'LED Wall Production', 'Custom'
+  ]);
+  assert.deepEqual(cleanRequirements(['led_van_two_side', 'led_wall_production', 'other']), ['led_van_two_side', 'led_wall_production', 'other']);
+  assert.deepEqual(cleanRequirements(['digital_marketing']), ['digital_marketing'], 'an older entry keeps the service it was saved with');
+  assert.equal(fieldVisit.requirementLabel('led_truck_three_side'), 'LED Truck - 3 Side');
+  assert.equal(fieldVisit.requirementLabel('digital_marketing'), 'Digital Marketing', 'older services still show their name');
+});
+
 test('a new entry is saved with its services and the other-text', async () => {
   const result = await telecallingService.createEntry({
     company_id: 'c1', entry_date: '2026-11-28', company_name: `Shop ${Math.random()}`, phone: '9876543210',

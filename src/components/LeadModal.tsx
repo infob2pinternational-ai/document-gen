@@ -16,7 +16,7 @@ interface LeadModalProps {
   companyId?: string;
 }
 
-import { SERVICE_OPTIONS, SERVICE_SUB_DIVISIONS } from '../types';
+import { SERVICE_OPTIONS, SERVICE_SUB_DIVISIONS, leadServiceChoices } from '../types';
 export { SERVICE_OPTIONS, SERVICE_SUB_DIVISIONS };
 
 const SOURCE_OPTIONS: { value: LeadSource; label: string }[] = [
@@ -525,8 +525,8 @@ export const LeadModal: React.FC<LeadModalProps> = ({
                   }}
                   style={{ fontSize: '0.8125rem' }}
                 >
-                  {SERVICE_OPTIONS.map(srv => (
-                    <option key={srv} value={srv}>{srv}</option>
+                  {leadServiceChoices(serviceRequired).map(srv => (
+                    <option key={srv.value} value={srv.value}>{srv.label}</option>
                   ))}
                 </select>
               </div>
@@ -565,9 +565,9 @@ export const LeadModal: React.FC<LeadModalProps> = ({
                     <option value="">-- Select Sub-Division / Type --</option>
                     {serviceRequired === 'LED Van Advertising' ? (
                       <>
-                        <option value="3 Side LED Van">3 Side LED Van</option>
-                        <option value="2 Side LED Van">2 Side LED Van</option>
                         <option value="Single Side LED Van">Single Side LED Van</option>
+                        <option value="2 Side LED Van">2 Side LED Van</option>
+                        <option value="3 Side LED Van">3 Side LED Van</option>
                         <option value="3 Side LED Truck">3 Side LED Truck</option>
                       </>
                     ) : (

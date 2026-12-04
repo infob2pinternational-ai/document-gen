@@ -1058,7 +1058,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
               </div>
               {dailyEntryForm.services.includes('other') && (
                 <div className="wa-field" style={{ marginTop: '0.6rem' }}>
-                  <label htmlFor="wa-daily-other">Describe the other service</label>
+                  <label htmlFor="wa-daily-other">Describe the custom requirement</label>
                   <input id="wa-daily-other" type="text" value={dailyEntryForm.other} maxLength={200}
                     onChange={event => { const other = event.target.value; setDailyEntryForm(form => form && ({ ...form, other })); }} />
                 </div>

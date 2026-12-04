@@ -21,7 +21,10 @@ export type RequirementKey =
   | 'vehicle_branding_fleet_wraps' | 'billboard_hoarding_advertising' | 'event_roadshow_marketing'
   | 'graphic_designing' | 'video_production_4k' | 'event_video_coverage' | 'acrylic_signage_3d'
   | 'shop_boards_signage' | 'commercial_printing' | 'digital_marketing' | 'whatsapp_bulk_messaging'
-  | 'brand_promotion' | 'corporate_advertising' | 'pr_media_strategy' | 'other';
+  | 'brand_promotion' | 'corporate_advertising' | 'pr_media_strategy' | 'other'
+  // Daily Entry only (see DAILY_ENTRY_SERVICES)
+  | 'led_van_single_side' | 'led_van_two_side' | 'led_van_three_side' | 'led_truck_three_side'
+  | 'led_van_production' | 'led_wall_production';
 
 export const REQUIREMENT_OPTIONS: { value: RequirementKey; label: string }[] = [
   { value: 'mobile_led_van_advertising', label: 'Mobile LED Van Advertising' },
@@ -54,12 +57,27 @@ export const LEGACY_REQUIREMENT_LABELS: Record<string, string> = {
   website: 'Website', billing_software: 'Billing Software', crm: 'CRM', attendance_software: 'Attendance Software'
 };
 
-/** The label for any requirement key this app has ever stored: current, legacy, or (defensively) unknown. */
-/** The services offered on Daily Calling entries (WhatsApp Bulk Messaging is a field-visit-only option). */
-export const DAILY_ENTRY_SERVICES = REQUIREMENT_OPTIONS.filter(option => option.value !== 'whatsapp_bulk_messaging');
+/**
+ * The services offered on Daily Entry (and Add to Daily Entry from WhatsApp), LED van services
+ * first. Entries saved earlier with other keys keep them and still show their label.
+ */
+export const DAILY_ENTRY_SERVICES: { value: RequirementKey; label: string }[] = [
+  { value: 'led_van_single_side', label: 'LED Van - Single Side' },
+  { value: 'led_van_two_side', label: 'LED Van - 2 Side' },
+  { value: 'led_van_three_side', label: 'LED Van - 3 Side' },
+  { value: 'led_truck_three_side', label: 'LED Truck - 3 Side' },
+  { value: 'led_wall_display_rental', label: 'LED Wall Rental' },
+  { value: 'lookwalker_advertising', label: 'Lookwalker' },
+  { value: 'led_van_production', label: 'LED Van Production' },
+  { value: 'led_wall_production', label: 'LED Wall Production' },
+  { value: 'other', label: 'Custom' }
+];
 
+/** The label for any requirement key this app has ever stored: current, legacy, or (defensively) unknown. */
 export function requirementLabel(key: string): string {
-  return REQUIREMENT_OPTIONS.find(option => option.value === key)?.label || LEGACY_REQUIREMENT_LABELS[key] || key;
+  return REQUIREMENT_OPTIONS.find(option => option.value === key)?.label
+    || DAILY_ENTRY_SERVICES.find(option => option.value === key)?.label
+    || LEGACY_REQUIREMENT_LABELS[key] || key;
 }
 
 export const STATUS_LABEL: Record<FieldVisitStatus, string> = {

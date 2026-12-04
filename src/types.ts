@@ -322,12 +322,33 @@ export const SERVICE_OPTIONS: string[] = [
 
 export const SERVICE_SUB_DIVISIONS: Record<string, string[]> = {
   'LED Van Advertising': [
-    '3 Side LED Van',
-    '2 Side LED Van',
     'Single Side LED Van',
+    '2 Side LED Van',
+    '3 Side LED Van',
     '3 Side LED Truck'
   ]
 };
+
+/**
+ * Services offered when creating or editing a lead, LED van services first. `value` is what is
+ * stored: "LED Van Advertising" and "LED Wall" stay as they were so bookings, calendar resources
+ * and reports keep matching. A lead saved with an older service keeps it (see leadServiceChoices).
+ */
+export const LEAD_SERVICE_OPTIONS: { value: string; label: string }[] = [
+  { value: 'LED Van Advertising', label: 'LED Van Services' },
+  { value: 'LED Wall', label: 'LED Wall Rental' },
+  { value: 'Lookwalker', label: 'Lookwalker' },
+  { value: 'LED Van Production', label: 'LED Van Production' },
+  { value: 'LED Wall Production', label: 'LED Wall Production' },
+  { value: 'Custom', label: 'Custom' }
+];
+
+/** The lead service choices, plus the lead's current service if it is an older one no longer offered. */
+export function leadServiceChoices(current?: string | null): { value: string; label: string }[] {
+  return current && !LEAD_SERVICE_OPTIONS.some(option => option.value === current)
+    ? [...LEAD_SERVICE_OPTIONS, { value: current, label: current }]
+    : LEAD_SERVICE_OPTIONS;
+}
 
 export type BookingStatus = 'TENTATIVE' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED';
 

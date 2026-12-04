@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { WhatsAppConversation, WhatsAppMessage, Lead, LeadPriority } from '../types';
+import { LEAD_SERVICE_OPTIONS, SERVICE_SUB_DIVISIONS } from '../types';
 import { UserPlus, X, AlertCircle } from 'lucide-react';
 import { leadService } from '../services/leadService';
 import { whatsappService } from '../services/whatsappService';
@@ -17,15 +18,8 @@ interface SaveAsLeadModalProps {
   onSaved: (lead: Lead) => void;
 }
 
-const SERVICE_OPTIONS = [
-  'LED Video Wall Vehicle',
-  'Lookwalker Promoters',
-  'Mall Activation & Roadshow',
-  'Hoardings & Billboards',
-  'Custom Fabrication & Branding',
-  'Audio & Visual Equipment',
-  'General Inquiry'
-];
+const SERVICE_OPTIONS = LEAD_SERVICE_OPTIONS;
+const VAN_TYPES = SERVICE_SUB_DIVISIONS['LED Van Advertising'];
 
 export const SaveAsLeadModal: React.FC<SaveAsLeadModalProps> = ({
   isOpen,
@@ -39,7 +33,8 @@ export const SaveAsLeadModal: React.FC<SaveAsLeadModalProps> = ({
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [companyName, setCompanyName] = useState('');
-  const [serviceRequired, setServiceRequired] = useState(SERVICE_OPTIONS[0]);
+  const [serviceRequired, setServiceRequired] = useState(SERVICE_OPTIONS[0].value);
+  const [vanType, setVanType] = useState('');
   const [campaignLocation, setCampaignLocation] = useState('');
   const [priority, setPriority] = useState<LeadPriority>('WARM');
   const [notes, setNotes] = useState('');
@@ -58,7 +53,8 @@ export const SaveAsLeadModal: React.FC<SaveAsLeadModalProps> = ({
       setPhone(conversation.phone || '');
       setCompanyName(conversation.company_name || '');
       setNotes(leadNotesFromChat(messages));
-      setServiceRequired(SERVICE_OPTIONS[0]);
+      setServiceRequired(SERVICE_OPTIONS[0].value);
+      setVanType('');
       setCampaignLocation('');
       setPriority('WARM');
       setError(null);
@@ -90,6 +86,7 @@ export const SaveAsLeadModal: React.FC<SaveAsLeadModalProps> = ({
         whatsapp_number: phone.trim(),
         company_name: companyName.trim() || undefined,
         service_required: serviceRequired,
+        vehicle_service_type: serviceRequired === 'LED Van Advertising' && vanType ? vanType : undefined,
         campaign_location: campaignLocation.trim() || undefined,
         location: campaignLocation.trim() || undefined,
         priority,
@@ -211,9 +208,20 @@ export const SaveAsLeadModal: React.FC<SaveAsLeadModalProps> = ({
                 style={{ fontSize: '0.8125rem' }}
               >
                 {SERVICE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>{opt}</option>
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>
+              {serviceRequired === 'LED Van Advertising' && (
+                <select
+                  aria-label="Van / truck type"
+                  value={vanType}
+                  onChange={(e) => setVanType(e.target.value)}
+                  style={{ fontSize: '0.8125rem', marginTop: '0.4rem' }}
+                >
+                  <option value="">-- Van / truck type --</option>
+                  {VAN_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
+                </select>
+              )}
             </div>
 
             <div>
