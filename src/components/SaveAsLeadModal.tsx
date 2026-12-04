@@ -91,7 +91,9 @@ export const SaveAsLeadModal: React.FC<SaveAsLeadModalProps> = ({
         lead_source: 'whatsapp_bulk',
         source_details: 'Saved from WhatsApp Business Workspace',
         status: 'new',
-        company_id: conversation.company_id || companyId || undefined
+        // The shared inbox stores chats under one company; the lead goes to the
+        // profile the user is working in (same rule as Add to Daily Entry).
+        company_id: companyId || conversation.company_id || undefined
       }, userEmail || 'Staff');
 
       await whatsappService.linkLeadToConversation(conversation.id, savedLead);
