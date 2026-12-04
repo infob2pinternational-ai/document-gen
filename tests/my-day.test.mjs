@@ -96,6 +96,7 @@ test('the greeting follows the time of day and uses the first name', async () =>
   assert.deepEqual(dayGreeting(9, 'franson.puthukkara@gmail.com', 3), { headline: 'Good morning, Franson!', line: 'You have 3 things to take care of today. Have a wonderful day!' });
   assert.equal(dayGreeting(14, 'staff@b2p.com', 1).headline, 'Good afternoon, Staff!');
   assert.equal(dayGreeting(20, 'owner@b2p.com', 0).headline, 'Good evening, Owner!');
-  assert.equal(dayGreeting(8, 'sivasatheesan33@gmail.com', 0).headline, 'Good morning!', 'numbers in the name are not used');
+  assert.equal(dayGreeting(8, 'sivasatheesan33@gmail.com', 0).headline, 'Good morning, Siva!', 'a known login uses its first name');
+  assert.equal(dayGreeting(8, 'staff99@b2p.com', 0).headline, 'Good morning!', 'numbers in a login name are not used');
   assert.equal(dayGreeting(8, undefined, 0).line, 'Nothing is waiting for you today. Enjoy your day!');
 });

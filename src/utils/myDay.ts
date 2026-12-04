@@ -147,8 +147,20 @@ export function dayGreeting(hour: number, email: string | undefined, totalItems:
   return { headline, line };
 }
 
+/** How the team is greeted. Logins that are not a plain first name are listed here. */
+const GREETING_NAMES: Record<string, string> = {
+  'sivasatheesan33@gmail.com': 'Siva',
+  'fransonputhukkara@gmail.com': 'Franson',
+  'admin@b2p.com': 'Franson',
+  'sarathjohnpanengadan@gmail.com': 'Sarath',
+  'sarathjohnpanegdan@gmail.com': 'Sarath',
+  'owner@b2p.com': 'Sarath'
+};
+
 function firstNameFromEmail(email?: string): string {
   if (!email) return '';
+  const known = GREETING_NAMES[email.toLowerCase().trim()];
+  if (known) return known;
   const local = email.split('@')[0].split(/[._-]+/).filter(Boolean)[0] || '';
   if (!local || /\d/.test(local)) return '';
   return local.charAt(0).toUpperCase() + local.slice(1).toLowerCase();
