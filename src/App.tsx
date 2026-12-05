@@ -41,6 +41,7 @@ const OwnerDashboard = lazy(() => import('./components/OwnerDashboard').then(m =
 const BookingCalendar = lazy(() => import('./components/BookingCalendar').then(m => ({ default: m.BookingCalendar })));
 const FollowUps = lazy(() => import('./components/FollowUps').then(m => ({ default: m.FollowUps })));
 const MyDay = lazy(() => import('./components/MyDay').then(m => ({ default: m.MyDay })));
+const DayStartPopup = lazy(() => import('./components/MyDay').then(m => ({ default: m.DayStartPopup })));
 const WhatsAppInbox = lazy(() => import('./components/WhatsAppInbox').then(m => ({ default: m.WhatsAppInbox })));
 const Reports = lazy(() => import('./components/Reports').then(m => ({ default: m.Reports })));
 const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal').then(m => ({ default: m.GlobalSearchModal })));
@@ -112,8 +113,8 @@ export function PageLoading() {
 }
 
 function App() {
-  // Opens on My Day: the day's follow-ups, quotations, callbacks and pending approvals.
-  const [currentTab, setCurrentTab] = useState<string>('my-day');
+  // Opens on the Dashboard; the day's work is shown once a day in the My Day popup.
+  const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [theme, setTheme] = useState<AppTheme>('dark-obsidian');
   const [themeModalOpen, setThemeModalOpen] = useState(false);
 
@@ -2226,6 +2227,16 @@ function App() {
                 role={simulatedRole}
                 userEmail={currentUserEmail}
                 onOpenLead={(id) => setGlobalLeadDetailId(id)}
+              />
+            )}
+
+            {user && activeProfile && (
+              <DayStartPopup
+                userEmail={currentUserEmail}
+                isOwnerOrAdmin={isOwner || isItAdmin || simulatedRole === 'owner' || simulatedRole === 'admin'}
+                companyId={activeProfile.id}
+                documents={documents}
+                onOpenMyDay={() => setCurrentTab('my-day')}
               />
             )}
 

@@ -3,29 +3,26 @@ import type { Document } from '../types';
 import { officeService } from '../services/officeService';
 import { telecallingService } from '../services/telecallingService';
 import { getKolkataToday } from '../utils/dateUtils';
-import { buildDaySections, dayGreeting, type DayItem } from '../utils/myDay';
-import { AlertTriangle, ChevronRight, Sun } from 'lucide-react';
+import { buildDaySections, dayGreeting, type DaySection, type DayItem } from '../utils/myDay';
+import { AlertTriangle, ChevronDown, ChevronRight, Sun, X } from 'lucide-react';
 
-interface MyDayProps {
+/** Items shown per section before "Show all". Keeps the screen short. */
+const PREVIEW_COUNT = 3;
+
+interface DayDataProps {
   userEmail: string;
   /** Owner and IT admin see all work; staff see their own follow-ups and quotations. */
   isOwnerOrAdmin: boolean;
   companyId?: string;
   documents: Document[];
-  setCurrentTab: (tab: string) => void;
 }
 
-const formatToday = (today: string) => {
-  const [y, m, d] = today.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-};
-
-export const MyDay: React.FC<MyDayProps> = ({ userEmail, isOwnerOrAdmin, companyId, documents, setCurrentTab }) => {
+/** The day's work, gathered from the screens and refreshed every 30 seconds. */
+export function useDaySections({ userEmail, isOwnerOrAdmin, companyId, documents }: DayDataProps) {
   const today = getKolkataToday();
   const [tick, setTick] = useState(0);
   const [callbackEntries, setCallbackEntries] = useState<{ id: string; company_name: string; phone: string; call_status: string; entry_date: string }[]>([]);
 
-  // Refresh the list when the underlying screens change (follow-ups, quotations, chats, bookings).
   useEffect(() => {
     const timer = setInterval(() => setTick(t => t + 1), 30000);
     return () => clearInterval(timer);
@@ -56,58 +53,169 @@ export const MyDay: React.FC<MyDayProps> = ({ userEmail, isOwnerOrAdmin, company
   const indiaHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
   const greeting = dayGreeting(indiaHour, userEmail, total);
 
+  return { today, sections, total, greeting };
+}
+
+const formatToday = (today: string) => {
+  const [y, m, d] = today.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+};
+
+const rowStyle: React.CSSProperties = {
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem',
+  padding: '0.5rem 0.25rem', background: 'transparent', border: 'none',
+  borderTop: '1px solid var(--border-color)', cursor: 'pointer', textAlign: 'left', width: '100%'
+};
+
+interface MyDayProps extends DayDataProps {
+  setCurrentTab: (tab: string) => void;
+}
+
+export const MyDay: React.FC<MyDayProps> = ({ setCurrentTab, ...data }) => {
+  const { today, sections, total, greeting } = useDaySections(data);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
   const open = (item: DayItem) => setCurrentTab(item.tab);
 
   return (
-    <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', maxWidth: '900px' }}>
-      <div className="glass-panel" style={{ padding: '1rem 1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+    <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '900px' }}>
+      <div className="glass-panel" style={{ padding: '0.85rem 1.25rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
         <Sun size={22} color="#f59e0b" />
         <div>
-          <h1 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>{greeting.headline}</h1>
-          <p style={{ margin: '0.2rem 0 0', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>{greeting.line}</p>
-          <p style={{ margin: '0.15rem 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>{formatToday(today)}</p>
+          <h1 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>{greeting.headline}</h1>
+          <p style={{ margin: '0.15rem 0 0', fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
+            {total === 0 ? 'Nothing is waiting for you today.' : `${total} thing${total === 1 ? '' : 's'} today · ${formatToday(today)}`}
+          </p>
         </div>
       </div>
 
       {sections.length === 0 && (
-        <div className="glass-panel" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+        <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
           No follow-ups, quotations, callbacks or bookings for today.
         </div>
       )}
 
-      {sections.map(section => (
-        <div key={section.id} className="glass-panel" style={{ padding: '1rem 1.25rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          <h2 style={{ fontSize: '0.95rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            {section.items.some(i => i.urgent) && <AlertTriangle size={15} color="#dc2626" />}
-            {section.title}
-            <span className="badge badge-neutral" style={{ marginLeft: '0.25rem' }}>{section.items.length}</span>
-          </h2>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {section.items.map(item => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => open(item)}
-                style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem',
-                  padding: '0.6rem 0.25rem', background: 'transparent', border: 'none',
-                  borderTop: '1px solid var(--border-color)', cursor: 'pointer', textAlign: 'left', width: '100%'
-                }}
-              >
+      {sections.map(section => {
+        const isOpen = !!expanded[section.id];
+        const shown = isOpen ? section.items : section.items.slice(0, PREVIEW_COUNT);
+        const hidden = section.items.length - shown.length;
+        return (
+          <div key={section.id} className="glass-panel" style={{ padding: '0.8rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+            <h2 style={{ fontSize: '0.9rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              {section.items.some(i => i.urgent) && <AlertTriangle size={14} color="#dc2626" />}
+              {section.title}
+              <span className="badge badge-neutral" style={{ marginLeft: '0.25rem' }}>{section.items.length}</span>
+            </h2>
+            {shown.map(item => (
+              <button key={item.id} type="button" onClick={() => open(item)} style={rowStyle}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '0.875rem', fontWeight: 600, color: item.urgent ? '#dc2626' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 600, color: item.urgent ? '#dc2626' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {item.title}
                   </div>
                   {item.subtitle && (
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.subtitle}</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.subtitle}</div>
                   )}
                 </div>
-                <ChevronRight size={16} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+                <ChevronRight size={15} color="var(--text-muted)" style={{ flexShrink: 0 }} />
               </button>
             ))}
+            {section.items.length > PREVIEW_COUNT && (
+              <button
+                type="button"
+                onClick={() => setExpanded(prev => ({ ...prev, [section.id]: !isOpen }))}
+                style={{ ...rowStyle, justifyContent: 'center', color: '#2563eb', fontSize: '0.78rem', fontWeight: 600 }}
+              >
+                {isOpen ? 'Show less' : `Show ${hidden} more`}
+                <ChevronDown size={14} style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }} />
+              </button>
+            )}
           </div>
+        );
+      })}
+    </div>
+  );
+};
+
+const POPUP_KEY_PREFIX = 'docgen_day_popup_';
+
+/** True until the person has closed the day popup today. Storage problems mean the popup is simply shown. */
+function shouldShowDayPopup(email: string, today: string): boolean {
+  try {
+    return localStorage.getItem(`${POPUP_KEY_PREFIX}${email.toLowerCase()}`) !== today;
+  } catch {
+    return true;
+  }
+}
+
+function markDayPopupShown(email: string, today: string) {
+  try {
+    localStorage.setItem(`${POPUP_KEY_PREFIX}${email.toLowerCase()}`, today);
+  } catch {
+    // Not stored: the popup may show again next time, which is acceptable.
+  }
+}
+
+interface DayStartPopupProps extends DayDataProps {
+  onOpenMyDay: () => void;
+}
+
+/** One-time popup per person per day: the greeting and what needs doing, with a way into My Day. */
+export const DayStartPopup: React.FC<DayStartPopupProps> = ({ onOpenMyDay, ...data }) => {
+  const { today, sections, total, greeting } = useDaySections(data);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (data.userEmail && shouldShowDayPopup(data.userEmail, today)) setVisible(true);
+    // Decide once per day when the person arrives; later refreshes must not reopen it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.userEmail, today]);
+
+  if (!visible) return null;
+
+  const close = () => {
+    markDayPopupShown(data.userEmail, today);
+    setVisible(false);
+  };
+
+  return (
+    <div className="modal-overlay" style={{ zIndex: 2100 }} onClick={close}>
+      <div
+        className="modal-content animate-fade-in"
+        role="dialog"
+        aria-label="Today's work"
+        onClick={e => e.stopPropagation()}
+        style={{ maxWidth: '420px', width: '92%', margin: 'auto', padding: '1.5rem 1.5rem 1.25rem' }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+          <div>
+            <h2 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>{greeting.headline}</h2>
+            <p style={{ margin: '0.3rem 0 0', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>{greeting.line}</p>
+          </div>
+          <button type="button" onClick={close} className="btn-ghost" aria-label="Close" style={{ padding: '0.3rem' }}>
+            <X size={18} />
+          </button>
         </div>
-      ))}
+
+        {total > 0 && (
+          <ul style={{ listStyle: 'none', padding: 0, margin: '1rem 0 0', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            {sections.map((s: DaySection) => (
+              <li key={s.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.875rem', color: s.items.some(i => i.urgent) ? '#dc2626' : 'var(--text-primary)' }}>
+                <span>{s.title}</span>
+                <strong>{s.items.length}</strong>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1.25rem' }}>
+          <button type="button" onClick={close} className="btn-secondary" style={{ fontSize: '0.85rem' }}>Got it</button>
+          {total > 0 && (
+            <button type="button" className="btn-primary" style={{ fontSize: '0.85rem' }} onClick={() => { close(); onOpenMyDay(); }}>
+              Open My Day
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
