@@ -5,6 +5,7 @@ import { telecallingService } from '../services/telecallingService';
 import { getKolkataToday } from '../utils/dateUtils';
 import { buildDaySections, dayGreeting, type DaySection, type DayItem } from '../utils/myDay';
 import { AlertTriangle, ChevronDown, ChevronRight, Sun, X } from 'lucide-react';
+import { confettiBurst } from '../utils/confetti';
 
 /** Items shown per section before "Show all". Keeps the screen short. */
 const PREVIEW_COUNT = 3;
@@ -138,6 +139,24 @@ export const MyDay: React.FC<MyDayProps> = ({ setCurrentTab, ...data }) => {
 
 const POPUP_KEY_PREFIX = 'docgen_day_popup_';
 
+// Popup motion: the card rises in, the sun bobs, rows slide in one after another.
+// Turned off for people who ask the system for reduced motion.
+const POPUP_CSS = `
+@keyframes dayPopupBackdrop { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dayPopupIn { 0% { opacity: 0; transform: translateY(24px) scale(0.92); } 60% { opacity: 1; transform: translateY(-4px) scale(1.02); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes dayPopupOut { to { opacity: 0; transform: translateY(12px) scale(0.95); } }
+@keyframes daySunBob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-4px) rotate(18deg); } }
+@keyframes dayRowIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+.day-popup-backdrop { animation: dayPopupBackdrop 0.25s ease-out both; }
+.day-popup-card { animation: dayPopupIn 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.2) both; }
+.day-popup-card.closing { animation: dayPopupOut 0.22s ease-in forwards; }
+.day-popup-sun { display: inline-flex; animation: daySunBob 2.4s ease-in-out infinite; }
+.day-popup-row { opacity: 0; animation: dayRowIn 0.35s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .day-popup-backdrop, .day-popup-card, .day-popup-card.closing, .day-popup-sun, .day-popup-row { animation: none !important; opacity: 1 !important; }
+}
+`;
+
 /** True until the person has closed the day popup today. Storage problems mean the popup is simply shown. */
 function shouldShowDayPopup(email: string, today: string): boolean {
   try {
@@ -163,6 +182,7 @@ interface DayStartPopupProps extends DayDataProps {
 export const DayStartPopup: React.FC<DayStartPopupProps> = ({ onOpenMyDay, ...data }) => {
   const { today, sections, total, greeting } = useDaySections(data);
   const [visible, setVisible] = useState(false);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     if (data.userEmail && shouldShowDayPopup(data.userEmail, today)) setVisible(true);
@@ -172,15 +192,25 @@ export const DayStartPopup: React.FC<DayStartPopupProps> = ({ onOpenMyDay, ...da
 
   if (!visible) return null;
 
+  // Plays the closing animation, then removes the popup. Remembered for today straight away.
   const close = () => {
+    if (closing) return;
     markDayPopupShown(data.userEmail, today);
-    setVisible(false);
+    setClosing(true);
+    window.setTimeout(() => setVisible(false), 220);
+  };
+
+  const gotIt = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    confettiBurst(box.left + box.width / 2, box.top + box.height / 2);
+    close();
   };
 
   return (
-    <div className="modal-overlay" style={{ zIndex: 2100 }} onClick={close}>
+    <div className="modal-overlay day-popup-backdrop" style={{ zIndex: 2100 }} onClick={close}>
+      <style>{POPUP_CSS}</style>
       <div
-        className="modal-content animate-fade-in"
+        className={`modal-content day-popup-card${closing ? ' closing' : ''}`}
         role="dialog"
         aria-label="Today's work"
         onClick={e => e.stopPropagation()}
@@ -188,7 +218,10 @@ export const DayStartPopup: React.FC<DayStartPopupProps> = ({ onOpenMyDay, ...da
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
           <div>
-            <h2 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>{greeting.headline}</h2>
+            <h2 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <span className="day-popup-sun"><Sun size={22} color="#f59e0b" /></span>
+              {greeting.headline}
+            </h2>
             <p style={{ margin: '0.3rem 0 0', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>{greeting.line}</p>
           </div>
           <button type="button" onClick={close} className="btn-ghost" aria-label="Close" style={{ padding: '0.3rem' }}>
@@ -198,8 +231,8 @@ export const DayStartPopup: React.FC<DayStartPopupProps> = ({ onOpenMyDay, ...da
 
         {total > 0 && (
           <ul style={{ listStyle: 'none', padding: 0, margin: '1rem 0 0', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-            {sections.map((s: DaySection) => (
-              <li key={s.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.875rem', color: s.items.some(i => i.urgent) ? '#dc2626' : 'var(--text-primary)' }}>
+            {sections.map((s: DaySection, index: number) => (
+              <li key={s.id} className="day-popup-row" style={{ animationDelay: `${0.25 + index * 0.07}s`, display: 'flex', justifyContent: 'space-between', fontSize: '0.875rem', color: s.items.some(i => i.urgent) ? '#dc2626' : 'var(--text-primary)' }}>
                 <span>{s.title}</span>
                 <strong>{s.items.length}</strong>
               </li>
@@ -208,7 +241,7 @@ export const DayStartPopup: React.FC<DayStartPopupProps> = ({ onOpenMyDay, ...da
         )}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1.25rem' }}>
-          <button type="button" onClick={close} className="btn-secondary" style={{ fontSize: '0.85rem' }}>Got it</button>
+          <button type="button" onClick={gotIt} className="btn-secondary" style={{ fontSize: '0.85rem' }}>Got it 🎉</button>
           {total > 0 && (
             <button type="button" className="btn-primary" style={{ fontSize: '0.85rem' }} onClick={() => { close(); onOpenMyDay(); }}>
               Open My Day
