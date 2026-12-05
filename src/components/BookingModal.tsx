@@ -421,7 +421,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           </div>
 
           {/* Client Details */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem' }}>
             <div className="form-group">
               <label className="form-label" htmlFor="bk-cust">Customer Name *</label>
               <input
@@ -442,6 +442,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 placeholder="e.g. Kerala Grand Events"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="bk-phone">Phone / WhatsApp</label>
+              <input
+                id="bk-phone"
+                type="tel"
+                placeholder="e.g. 9847012345"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
               />
             </div>
           </div>

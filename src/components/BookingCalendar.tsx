@@ -3,6 +3,7 @@ import type { Booking, BookingStatus, Resource } from '../types';
 import { officeService } from '../services/officeService';
 import { metricsService } from '../services/metricsService';
 import { BookingModal } from './BookingModal';
+import { canSendBookingConfirmation, sendBookingConfirmation } from '../utils/bookingWhatsApp';
 import { 
   Plus, 
   ChevronLeft, 
@@ -10,6 +11,8 @@ import {
   Search, 
   Edit, 
   Trash2,
+  MessageCircle,
+  CheckCircle,
   Truck,
   Layers,
   Users,
@@ -22,6 +25,8 @@ const CATEGORY_LABELS: Record<string, string> = { 'LED Van Advertising': 'LED Va
 interface BookingCalendarProps {
   role?: string;
   userEmail?: string;
+  /** Active profile name, used in the WhatsApp confirmation. */
+  companyName?: string;
   onOpenLead?: (leadId: string) => void;
 }
 
@@ -34,6 +39,7 @@ const STATUS_CONFIG: Record<BookingStatus, { label: string; badgeClass: string; 
 
 export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   userEmail = 'owner@b2p.com',
+  companyName = '',
   onOpenLead: _onOpenLead
 }) => {
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
@@ -46,6 +52,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
   const [newBookingDate, setNewBookingDate] = useState<string | undefined>(undefined);
+  // The booking just saved: offers to send the customer a WhatsApp confirmation.
+  const [justSaved, setJustSaved] = useState<Booking | null>(null);
 
   const refreshData = () => {
     setBookings(officeService.getBookings());
@@ -433,6 +441,11 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                     </td>
                     <td onClick={(e) => e.stopPropagation()} style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+                        {canSendBookingConfirmation(b) && (
+                          <button onClick={() => sendBookingConfirmation(b, companyName)} className="btn-ghost" style={{ padding: '0.3rem', color: '#16a34a' }} title="Send confirmation on WhatsApp">
+                            <MessageCircle size={13} />
+                          </button>
+                        )}
                         <button onClick={() => handleOpenEdit(b)} className="btn-ghost" style={{ padding: '0.3rem' }} title="Edit">
                           <Edit size={13} />
                         </button>
@@ -449,13 +462,46 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         </div>
       </div>
 
+      {/* Saved: offer the WhatsApp confirmation */}
+      {justSaved && (
+        <div className="modal-overlay" style={{ zIndex: 2050 }} onClick={() => setJustSaved(null)}>
+          <div className="modal-content animate-fade-in" role="dialog" aria-label="Booking saved" onClick={e => e.stopPropagation()}
+            style={{ maxWidth: '400px', width: '92%', margin: 'auto', padding: '1.5rem', textAlign: 'center' }}>
+            <CheckCircle size={36} color="#16a34a" style={{ margin: '0 auto' }} />
+            <h3 style={{ margin: '0.6rem 0 0.25rem', fontSize: '1.1rem' }}>Booking {justSaved.booking_number} saved</h3>
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              {justSaved.resource_name} · {justSaved.start_date.split('-').reverse().join('/')}
+              {justSaved.end_date !== justSaved.start_date ? ` to ${justSaved.end_date.split('-').reverse().join('/')}` : ''}
+            </p>
+            {canSendBookingConfirmation(justSaved) ? (
+              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', marginTop: '1.25rem' }}>
+                <button type="button" className="btn-secondary" onClick={() => setJustSaved(null)}>Not now</button>
+                <button type="button" className="btn-primary" style={{ background: '#16a34a', borderColor: '#16a34a', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                  onClick={() => { sendBookingConfirmation(justSaved, companyName); setJustSaved(null); }}>
+                  <MessageCircle size={15} /> Send confirmation on WhatsApp
+                </button>
+              </div>
+            ) : (
+              <>
+                <p style={{ margin: '0.9rem 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  {justSaved.status === 'CONFIRMED' || justSaved.status === 'TENTATIVE'
+                    ? 'Add the customer’s phone number to the booking to send a WhatsApp confirmation.'
+                    : 'No confirmation is sent for completed or cancelled bookings.'}
+                </p>
+                <button type="button" className="btn-secondary" style={{ marginTop: '1rem' }} onClick={() => setJustSaved(null)}>Close</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Booking Modal */}
       {modalOpen && (
         <BookingModal
           booking={editingBooking}
           isOpen={modalOpen}
           onClose={() => setModalOpen(false)}
-          onSaved={() => refreshData()}
+          onSaved={(saved) => { refreshData(); setJustSaved(saved); }}
           initialDate={editingBooking ? undefined : newBookingDate}
           userEmail={userEmail}
         />
