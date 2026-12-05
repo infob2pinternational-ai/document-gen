@@ -78,10 +78,11 @@ self.addEventListener('push', event => {
     body: body,
     icon: '/billing/logo_b2p.png',
     badge: '/billing/favicon.svg',
-    tag: payloadData.documentId || 'approval-alert',
+    tag: payloadData.tag || payloadData.documentId || 'approval-alert',
     data: {
       documentId: payloadData.documentId,
-      documentNumber: payloadData.documentNumber
+      documentNumber: payloadData.documentNumber,
+      url: payloadData.url
     },
     actions: [
       { action: 'open', title: 'Open' },
@@ -105,7 +106,9 @@ self.addEventListener('notificationclick', event => {
 
   const docId = event.notification.data?.documentId;
   // Route to the app with the previewDocId query param
-  const url = docId ? `/billing/?previewDocId=${docId}` : '/billing/';
+  // Follow-up reminders carry their own page (same site only); approvals open the document.
+  const ownUrl = event.notification.data?.url;
+  const url = docId ? `/billing/?previewDocId=${docId}` : (typeof ownUrl === 'string' && ownUrl.startsWith('/billing') ? ownUrl : '/billing/');
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windowClients => {

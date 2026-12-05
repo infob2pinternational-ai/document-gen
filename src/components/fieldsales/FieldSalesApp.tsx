@@ -9,6 +9,7 @@ import type {
 } from '../../services/fieldVisitService';
 import { EVENT_LABEL, requirementText } from './fieldSalesText';
 import { ensureSignedOutOnThisDevice } from './fieldSalesGate';
+import { FollowUpReminderCard } from './FollowUpReminderCard';
 import './fieldSales.css';
 
 /**
@@ -215,6 +216,8 @@ export const FieldSalesApp: React.FC<FieldSalesAppProps> = ({ userId, userEmail,
         {loadError && <div className="fs-banner error" role="alert">{loadError}</div>}
 
         <button type="button" className="btn-primary fs-btn fs-btn-block" onClick={openNew} style={{ marginBottom: '1rem' }}>+ New visit</button>
+
+        <FollowUpReminderCard userId={userId} visits={serverVisits} onOpenVisit={visit => setView({ name: 'detail', visitId: visit.id })} />
 
         <div className="fs-tiles">
           {tile('local', unsent, 'On this phone')}

@@ -98,5 +98,11 @@
     "api/doc.js": {
       "includeFiles": "dist/billing/index.html"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/followup-reminders",
+      "schedule": "30 3 * * *"
+    }
+  ]
 }
