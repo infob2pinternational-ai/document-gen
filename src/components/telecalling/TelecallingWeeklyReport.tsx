@@ -1,3 +1,4 @@
+import { ReportCalls } from './ReportCalls';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   Calendar, 
@@ -530,62 +531,12 @@ export const TelecallingWeeklyReport: React.FC<TelecallingWeeklyReportProps> = (
                   {activeKpi === 'all' ? `No calls recorded during this ${periodUnit.toLowerCase()}.` : `No ${selectedKpi.label.toLowerCase()} calls recorded during this ${periodUnit.toLowerCase()}.`}
                 </div>
               ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse' }}>
-                    <thead>
-                      <tr style={{ background: 'var(--bg-secondary, #f8fafc)', borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
-                        <th style={{ padding: '8px 10px', textAlign: 'left' }}>Date</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'left' }}>Company</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'left' }}>Contact</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'left' }}>Phone</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'left' }}>Result / Status</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'left' }}>Feedback / Remarks</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'left' }}>Telecaller</th>
-                        <th style={{ padding: '8px 10px', textAlign: 'left' }} className="no-print">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredReport.entries.map((e) => (
-                        <tr key={e.id} style={{ borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
-                          <td style={{ padding: '8px 10px', color: '#64748b' }}>{e.entry_date}</td>
-                          <td style={{ padding: '8px 10px', fontWeight: 600 }}>{e.company_name}</td>
-                          <td style={{ padding: '8px 10px' }}>{e.contact_person || '—'}</td>
-                          <td style={{ padding: '8px 10px' }}>{e.phone}</td>
-                          <td style={{ padding: '8px 10px' }}>
-                            <span style={{
-                              padding: '2px 8px',
-                              borderRadius: '4px',
-                              fontSize: '0.75rem',
-                              fontWeight: 700,
-                              background: e.call_status === 'Appointment Confirmed' ? '#dcfce7' :
-                                          e.call_status === 'Interested / Details Shared' ? '#dbeafe' :
-                                          e.call_status === 'Follow-up Required' || e.call_status === 'Call Back' ? '#fef3c7' :
-                                          e.call_status === 'No Interest' ? '#fee2e2' : '#f1f5f9',
-                              color: e.call_status === 'Appointment Confirmed' ? '#166534' :
-                                     e.call_status === 'Interested / Details Shared' ? '#1e40af' :
-                                     e.call_status === 'Follow-up Required' || e.call_status === 'Call Back' ? '#92400e' :
-                                     e.call_status === 'No Interest' ? '#991b1b' : '#475569'
-                            }}>
-                              {e.call_status}
-                            </span>
-                          </td>
-                          <td style={{ padding: '8px 10px', color: '#475569', maxWidth: '300px' }}>
-                            {e.feedback || '—'}
-                          </td>
-                          <td style={{ padding: '8px 10px', fontSize: '0.8rem', color: '#64748b' }}>
-                            {e.created_by_name || e.created_by_email?.split('@')[0] || 'Staff'}
-                          </td>
-                          <td className="no-print" style={{ padding: '8px 10px' }}>
-                            <div style={{ display: 'flex', gap: '0.4rem' }}>
-                              <button type="button" className="btn-secondary" onClick={() => setSelectedEntry({ entry: e, readOnly: true })}>View</button>
-                              <button type="button" className="btn-secondary" onClick={() => setSelectedEntry({ entry: e, readOnly: false })}>Edit</button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <ReportCalls companyId={companyId} entries={filteredReport.entries} actions={e => (
+                  <>
+                    <button type="button" className="btn-secondary" onClick={() => setSelectedEntry({ entry: e, readOnly: true })}>View</button>
+                    <button type="button" className="btn-secondary" onClick={() => setSelectedEntry({ entry: e, readOnly: false })}>Edit</button>
+                  </>
+                )} />
               )}
             </div>
           </div>

@@ -28,7 +28,7 @@ import { TELECALLING_STATUSES, isUnresolvedStatus } from '../../types';
 import { telecallingService } from '../../services/telecallingService';
 import { leadService } from '../../services/leadService';
 import { officeService } from '../../services/officeService';
-import { requirementLabel } from '../../services/fieldVisitService';
+import { ReportCalls } from './ReportCalls';
 import { metricsService } from '../../services/metricsService';
 import { getKolkataToday, formatKolkataDisplayDate } from '../../utils/dateUtils';
 import { 
@@ -1255,179 +1255,91 @@ export const TelecallingDailyReport: React.FC<TelecallingDailyReportProps> = ({
                 </div>
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr style={{ background: 'var(--bg-secondary, #f8fafc)', borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
-                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Time / Date</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Company</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Contact</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Phone</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Result / Status</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Feedback / Remarks</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left' }}>Telecaller</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'center' }}>Quick Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {displayedEntries.map((e) => {
-                      const cleanPhone = (e.phone || '').replace(/\D/g, '');
-                      const waNumber = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-                      const timeStr = e.created_at ? new Date(e.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-                      const isUnres = isUnresolvedStatus(e.call_status);
-
-                      return (
-                        <tr 
-                          key={e.id} 
-                          style={{ 
-                            borderBottom: '1px solid var(--border-color, #e2e8f0)',
-                            background: isUnres ? '#fffdfa' : undefined
+              <ReportCalls companyId={companyId} entries={displayedEntries} daily actions={e => {
+                const cleanPhone = (e.phone || '').replace(/\D/g, '');
+                const waNumber = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+                return (
+                  <>
+                    {cleanPhone && (
+                      <>
+                        <a
+                          href={`tel:${cleanPhone}`}
+                          title="Call"
+                          style={{
+                            padding: '0.25rem',
+                            color: '#2563eb',
+                            borderRadius: '4px',
+                            display: 'inline-flex',
+                            alignItems: 'center'
                           }}
                         >
-                          <td style={{ padding: '8px 10px', color: '#64748b', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
-                            {timeStr || e.entry_date}
-                          </td>
-                          <td style={{ padding: '8px 10px', fontWeight: 600 }}>
-                            {e.company_name}
-                            {e.location && <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{e.location}</div>}
-                          </td>
-                          <td style={{ padding: '8px 10px' }}>{e.contact_person || '—'}</td>
-                          <td style={{ padding: '8px 10px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                              <span>{e.phone}</span>
-                            </div>
-                          </td>
-                          <td style={{ padding: '8px 10px' }}>
-                            <span style={{
-                              padding: '2px 8px',
-                              borderRadius: '4px',
-                              fontSize: '0.75rem',
-                              fontWeight: 700,
-                              background: e.call_status === 'Appointment Confirmed' ? '#dcfce7' :
-                                          e.call_status === 'Interested / Details Shared' ? '#dbeafe' :
-                                          e.call_status === 'Follow-up Required' ? '#fef3c7' :
-                                          e.call_status === 'Call Back' ? '#ffedd5' :
-                                          e.call_status === 'No Interest' ? '#fce7f3' :
-                                          e.call_status === 'Wrong / Invalid Number' ? '#ffe4e6' : '#f1f5f9',
-                              color: e.call_status === 'Appointment Confirmed' ? '#166534' :
-                                     e.call_status === 'Interested / Details Shared' ? '#1e40af' :
-                                     e.call_status === 'Follow-up Required' ? '#92400e' :
-                                     e.call_status === 'Call Back' ? '#c2410c' :
-                                     e.call_status === 'No Interest' ? '#9d174d' :
-                                     e.call_status === 'Wrong / Invalid Number' ? '#be123c' : '#475569'
-                            }}>
-                              {e.call_status}
-                            </span>
-                          </td>
-                          <td style={{ padding: '8px 10px', color: '#475569', maxWidth: '280px' }}>
-                            {(e.requirements?.length || e.requirement_other) ? (
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: e.feedback ? 4 : 0 }} aria-label="Services needed">
-                                {(e.requirements || []).map(key => (
-                                  <span key={key} style={{ fontSize: '0.68rem', fontWeight: 600, color: '#1d4ed8', background: '#eff6ff', borderRadius: 4, padding: '1px 6px' }}>
-                                    {key === 'other' && e.requirement_other ? e.requirement_other : requirementLabel(key)}
-                                  </span>
-                                ))}
-                                {e.requirement_other && !(e.requirements || []).includes('other') && (
-                                  <span style={{ fontSize: '0.68rem', fontWeight: 600, color: '#1d4ed8', background: '#eff6ff', borderRadius: 4, padding: '1px 6px' }}>{e.requirement_other}</span>
-                                )}
-                              </div>
-                            ) : null}
-                            {e.feedback || ((e.requirements?.length || e.requirement_other) ? null : '—')}
-                          </td>
-                          <td style={{ padding: '8px 10px', fontSize: '0.8rem', color: '#64748b' }}>
-                            {e.created_by_name || e.created_by_email?.split('@')[0] || 'Staff'}
-                          </td>
-                          {/* Quick Actions: Call, WhatsApp, Copy Phone, Call Again, Edit */}
-                          <td style={{ padding: '8px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                              {cleanPhone && (
-                                <>
-                                  <a
-                                    href={`tel:${cleanPhone}`}
-                                    title="Call"
-                                    style={{
-                                      padding: '0.25rem',
-                                      color: '#2563eb',
-                                      borderRadius: '4px',
-                                      display: 'inline-flex',
-                                      alignItems: 'center'
-                                    }}
-                                  >
-                                    <Smartphone size={15} />
-                                  </a>
-                                  <a
-                                    href={`https://wa.me/${waNumber}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    title="WhatsApp Chat"
-                                    style={{
-                                      padding: '0.25rem',
-                                      color: '#16a34a',
-                                      borderRadius: '4px',
-                                      display: 'inline-flex',
-                                      alignItems: 'center'
-                                    }}
-                                  >
-                                    <MessageSquare size={15} />
-                                  </a>
-                                </>
-                              )}
-
-                              {/* Copy Phone */}
-                              <button
-                                type="button"
-                                onClick={() => handleCopyPhone(e.id, e.phone)}
-                                className="btn-ghost"
-                                title="Copy Phone Number"
-                                style={{ padding: '0.25rem', color: copiedPhoneId === e.id ? '#16a34a' : '#64748b' }}
-                              >
-                                {copiedPhoneId === e.id ? <Check size={14} /> : <Copy size={14} />}
-                              </button>
-
-                              {(convertedLeadByEntry[e.id] || e.converted_lead_id) ? <span title={convertedLeadByEntry[e.id]?.existing ? 'Matching lead already exists' : 'Linked to CRM lead'} style={{ color: '#15803d', fontSize: '0.7rem', fontWeight: 700 }}><CheckCircle2 size={13} /> {convertedLeadByEntry[e.id]?.existing ? 'Existing lead found' : (convertedLeadByEntry[e.id]?.lead_number || 'Lead created')}</span> : <button type="button" onClick={() => void openQualifyModal(e)} disabled={Boolean(convertingEntryId)} className="btn-ghost" title="Explicitly qualify this contact into a CRM lead" style={{ padding: '0.2rem 0.4rem', color: '#166534', fontSize: '0.7rem', fontWeight: 700, background: '#dcfce7', borderRadius: 4 }}>{convertingEntryId === e.id ? 'Working…' : 'Qualify as Lead'}</button>}
-                              {/* Call Again */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (onCallAgain) {
-                                    onCallAgain(e);
-                                  } else if (onNavigateToEntry) {
-                                    onNavigateToEntry();
-                                  }
-                                }}
-                                className="btn-ghost"
-                                title="Call Again (prefill in entry form)"
-                                style={{
-                                  padding: '0.2rem 0.4rem',
-                                  color: '#1d4ed8',
-                                  fontSize: '0.7rem',
-                                  fontWeight: 700,
-                                  background: '#eff6ff',
-                                  borderRadius: '4px'
-                                }}
-                              >
-                                Call Again
-                              </button>
-
-                              <button type="button" className="btn-ghost" onClick={() => setViewingEntry(e)} title="View call record">View</button>
-                              {/* Edit Modal */}
-                              <button
-                                type="button"
-                                onClick={() => setEditingEntry(e)}
-                                className="btn-ghost"
-                                title="Edit details & comments"
-                                style={{ padding: '0.25rem', color: '#2563eb' }}
-                              >
-                                <Pencil size={14} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          <Smartphone size={15} />
+                        </a>
+                        <a
+                          href={`https://wa.me/${waNumber}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="WhatsApp Chat"
+                          style={{
+                            padding: '0.25rem',
+                            color: '#16a34a',
+                            borderRadius: '4px',
+                            display: 'inline-flex',
+                            alignItems: 'center'
+                          }}
+                        >
+                          <MessageSquare size={15} />
+                        </a>
+                      </>
+                    )}
+                    {/* Copy Phone */}
+                    <button
+                      type="button"
+                      onClick={() => handleCopyPhone(e.id, e.phone)}
+                      className="btn-ghost"
+                      title="Copy Phone Number"
+                      style={{ padding: '0.25rem', color: copiedPhoneId === e.id ? '#16a34a' : '#64748b' }}
+                    >
+                      {copiedPhoneId === e.id ? <Check size={14} /> : <Copy size={14} />}
+                    </button>
+                    {(convertedLeadByEntry[e.id] || e.converted_lead_id) ? <span title={convertedLeadByEntry[e.id]?.existing ? 'Matching lead already exists' : 'Linked to CRM lead'} style={{ color: '#15803d', fontSize: '0.7rem', fontWeight: 700 }}><CheckCircle2 size={13} /> {convertedLeadByEntry[e.id]?.existing ? 'Existing lead found' : (convertedLeadByEntry[e.id]?.lead_number || 'Lead created')}</span> : <button type="button" onClick={() => void openQualifyModal(e)} disabled={Boolean(convertingEntryId)} className="btn-ghost" title="Explicitly qualify this contact into a CRM lead" style={{ padding: '0.2rem 0.4rem', color: '#166534', fontSize: '0.7rem', fontWeight: 700, background: '#dcfce7', borderRadius: 4 }}>{convertingEntryId === e.id ? 'Working…' : 'Qualify as Lead'}</button>}
+                    {/* Call Again */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onCallAgain) {
+                          onCallAgain(e);
+                        } else if (onNavigateToEntry) {
+                          onNavigateToEntry();
+                        }
+                      }}
+                      className="btn-ghost"
+                      title="Call Again (prefill in entry form)"
+                      style={{
+                        padding: '0.2rem 0.4rem',
+                        color: '#1d4ed8',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        background: '#eff6ff',
+                        borderRadius: '4px'
+                      }}
+                    >
+                      Call Again
+                    </button>
+                    <button type="button" className="btn-ghost" onClick={() => setViewingEntry(e)} title="View call record">View</button>
+                    {/* Edit Modal */}
+                    <button
+                      type="button"
+                      onClick={() => setEditingEntry(e)}
+                      className="btn-ghost"
+                      title="Edit details & comments"
+                      style={{ padding: '0.25rem', color: '#2563eb' }}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                  </>
+                );
+              }} />
             )}
           </div>
         </>
