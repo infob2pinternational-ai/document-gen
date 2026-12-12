@@ -27,6 +27,7 @@ async function ready(page: Page) {
 async function goOffline(page: Page) { backend.reachable = false; await page.context().setOffline(true); }
 async function goOnline(page: Page) { backend.reachable = true; await page.context().setOffline(false); }
 async function fillVisit(page: Page, values: { name: string; phone: string; contact?: string; location?: string; budget?: string; remarks?: string }) {
+  await page.getByRole('radio', { name: 'Warm' }).check();
   await page.getByLabel('Business name').fill(values.name);
   await page.getByLabel('Phone number').fill(values.phone);
   if (values.contact) await page.getByLabel(/Contact person/).fill(values.contact);
@@ -46,6 +47,12 @@ test('a salesperson signs in, sees only the visit screens, and submits a visit',
   await page.getByRole('button', { name: '+ New visit' }).click();
   // Validation: clear messages, nothing sent.
   await page.getByRole('button', { name: 'Submit visit' }).click();
+  await expect(page.getByText('Choose Hot, Warm or Cold before submitting.')).toBeVisible();
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  for (const name of ['Hot', 'Cold', 'Warm']) {
+    await page.getByRole('radio', { name }).check();
+    await expect(page.getByRole('radio', { checked: true })).toHaveCount(1);
+  }
   await expect(page.getByText('Enter the business name.')).toBeVisible();
   await expect(page.getByText('Enter a phone number.')).toBeVisible();
   await fillVisit(page, { name: 'Corner Store', phone: '12' });
@@ -173,6 +180,7 @@ test('a visit the office sends back can be corrected and resubmitted; a refused 
   await row.click();
   await page.getByRole('button', { name: 'Correct and resubmit' }).click();
   await expect(page.getByText('Office note: Phone number looks wrong')).toBeVisible();
+  await page.getByRole('radio', { name: 'Hot' }).check();
   await page.getByLabel('Phone number').fill('9000088888');
   await page.getByRole('button', { name: 'Resubmit' }).click();
   await expect(page.getByRole('button', { name: /Needs Fixing Ltd/ })).toContainText('Pending review');

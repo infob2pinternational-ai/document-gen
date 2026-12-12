@@ -297,6 +297,7 @@ const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf,
     if (busyRef.current) return;
     const found = validateVisit(input, mode);
     if (staleCompany && mode === 'submit') found.company_id = 'Choose your current company before submitting.';
+    if (mode === 'submit' && !input.interest_level) found.interest_level = 'Choose Hot, Warm or Cold before submitting.';
     setErrors(found);
     if (Object.values(found).some(Boolean)) {
       setFailure('Please fix the highlighted fields.');
@@ -383,15 +384,19 @@ const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf,
         )}
 
         <div className="fs-field">
-          <label htmlFor="fs-interest_level">Customer interest level <span className="fs-optional">(optional)</span></label>
-          <select {...field('interest_level')} value={input.interest_level ?? ''}
-            onChange={e => set('interest_level', e.target.value as FieldVisitInput['interest_level'])}>
-            <option value="">Not rated</option>
-            <option>Hot</option>
-            <option>Warm</option>
-            <option>Cold</option>
-          </select>
-          {errorText('interest_level')}
+          <div className="fs-label" id="fs-interest-title">Customer interest level (required)</div>
+          <div className="fs-interest" role="radiogroup" aria-labelledby="fs-interest-title" aria-required="true"
+            aria-describedby={errors.interest_level ? 'fs-interest-error' : undefined}>
+            {(['Hot', 'Warm', 'Cold'] as const).map(level => (
+              <label key={level} data-level={level}>
+                <input type="radio" name="interest_level" value={level} required
+                  id={level === 'Hot' ? 'fs-interest_level' : undefined}
+                  checked={input.interest_level === level} onChange={() => set('interest_level', level)} />
+                <span>{level}</span>
+              </label>
+            ))}
+          </div>
+          {errors.interest_level && <div id="fs-interest-error" role="alert" className="fs-error">{errors.interest_level}</div>}
         </div>
         <div className="fs-field">
           <label htmlFor="fs-estimated_budget">Estimated budget (₹) <span className="fs-optional">(optional)</span></label>

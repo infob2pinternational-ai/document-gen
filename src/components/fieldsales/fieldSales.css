@@ -205,3 +205,21 @@
 @media (max-width: 380px) {
   .fs-tiles { grid-template-columns: repeat(2, 1fr); }
 }
+
+.fs-interest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fs-interest label { position: relative; margin: 0; }
+.fs-interest [data-level="Hot"] { --rating: #bd243c; }
+.fs-interest [data-level="Warm"] { --rating: #aa5000; }
+.fs-interest [data-level="Cold"] { --rating: #1461bf; }
+.fs-interest input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.fs-interest span {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 50px; border-radius: 10px; background: var(--rating);
+  color: white; font-size: 1rem; font-weight: 700;
+}
+.fs-interest span::before { content: ''; width: 14px; height: 14px; border: 2px solid white; border-radius: 50%; }
+.fs-interest input:checked + span { box-shadow: inset 0 0 0 3px white, 0 0 0 1px var(--rating); }
+.fs-interest input:checked + span::before {
+  content: '✓'; background: white; color: var(--rating); line-height: 14px; text-align: center; font-size: 13px;
+}
+.fs-interest input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 2px; }
