@@ -33,6 +33,14 @@ import { telecallingService, cleanRequirements } from '../../services/telecallin
 import { getKolkataToday, formatKolkataDisplayDate } from '../../utils/dateUtils';
 import { ExcelImportModal } from './ExcelImportModal';
 
+const FieldSalesBadge = ({ entry }: { entry: TelecallingEntry }) => entry.field_visit_id ? (
+  <span title={entry.salesperson_email ? 'Field visit by ' + entry.salesperson_email : 'From Field Visits'}
+    style={{ display: 'inline-block', marginLeft: 6, padding: '2px 7px', borderRadius: 5,
+      background: '#0f766e', color: '#fff', fontSize: '0.7rem', fontWeight: 700, whiteSpace: 'nowrap' }}>
+    Field Sales
+  </span>
+) : null;
+
 interface TelecallingDailyEntryProps {
   activeProfile: CompanyProfile | null;
   user: any;
@@ -653,7 +661,8 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
                     <div
                       key={rec.id}
                       style={{
-                        background: '#f8fafc',
+                        background: rec.field_visit_id ? '#d5f5ef' : '#f8fafc',
+                        boxShadow: rec.field_visit_id ? 'inset 4px 0 #0d9488' : undefined,
                         border: '1px solid #e2e8f0',
                         borderRadius: '8px',
                         padding: '0.75rem',
@@ -666,7 +675,7 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
                     >
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-                          <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>{rec.company_name}</strong>
+                          <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>{rec.company_name}<FieldSalesBadge entry={rec} /></strong>
                           <span style={{
                             padding: '2px 6px',
                             borderRadius: '4px',
@@ -1437,6 +1446,13 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
+            <style>{`
+              tr.daily-field-sale > td { background: rgba(20,184,166,.17); }
+              tr.daily-field-sale:hover > td { background: rgba(20,184,166,.25); }
+              tr.daily-field-sale > td:first-child { box-shadow: inset 4px 0 #0d9488; }
+              tr.daily-field-sale.is-editing > td { background: rgba(59,130,246,.19); }
+              tr.daily-field-sale > td:nth-child(5), tr.daily-field-sale > td:nth-child(6) { color: var(--text-primary) !important; }
+            `}</style>
             <table style={{ width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: 'var(--bg-secondary, #f8fafc)', borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
@@ -1456,16 +1472,14 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
                   const waNumber = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
                   return (
-                    <tr key={e.id} style={{
+                    <tr key={e.id} className={e.field_visit_id ? (e.id === editingId ? 'daily-field-sale is-editing' : 'daily-field-sale') : undefined} style={{
                       borderBottom: '1px solid var(--border-color, #e2e8f0)',
-                      background: e.id === editingId ? '#eff6ff' : undefined,
+                      background: e.field_visit_id ? 'transparent' : e.id === editingId ? '#eff6ff' : undefined,
                       transition: 'background 0.2s ease'
                     }}>
                       <td style={{ padding: '8px 10px', fontWeight: 600 }}>
                         {e.company_name}
-                        {e.field_visit_id && (
-                          <span title={`Field visit by ${e.salesperson_email || 'a salesperson'}`} style={{ marginLeft: 6, fontSize: '0.65rem', fontWeight: 700, color: '#1e3a8a', background: '#dbeafe', borderRadius: 4, padding: '1px 5px' }}>FIELD VISIT</span>
-                        )}
+                        <FieldSalesBadge entry={e} />
                         {e.location && (
                           <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{e.location}</div>
                         )}
