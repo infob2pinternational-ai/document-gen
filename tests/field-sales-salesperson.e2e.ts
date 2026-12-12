@@ -252,12 +252,16 @@ test('the form and dashboard fit a phone screen without sideways scrolling, with
 test('a different phone still offers a new contact and revisit for the same business', async ({ page }) => {
   await signIn(page, EMAIL.salesA);
   await ready(page);
-  for (const [i, action] of ['', 'Add new contact', 'Record revisit'].entries()) {
+  for (const [i, action] of ['', 'Add New Contact', 'Record Revisit'].entries()) {
     await page.getByRole('button', { name: '+ New visit' }).click();
     await fillVisit(page, { name: i ? 'A B C Furniture' : 'ABC Furniture Pvt Ltd',
       phone: i ? '9000034555' : '9000034111', contact: i ? 'Owner' : 'Manager', location: 'Thrissur' });
     if (action) {
-      await expect(page.getByText('Is this the business you visited?')).toBeVisible();
+      await expect(page.getByText('We found a similar business in our CRM')).toBeVisible();
+      await expect(page.getByText('Please select an option to keep customer details up to date.')).toBeVisible();
+      for (const name of ['Add New Contact', 'Record Revisit', 'New Branch', 'Different Business']) {
+        await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+      }
       await page.getByRole('button', { name: 'Submit visit' }).click();
       await expect(page.getByText('Choose an existing business, a new branch or a different business.')).toBeVisible();
       await page.getByRole('button', { name: action }).click();

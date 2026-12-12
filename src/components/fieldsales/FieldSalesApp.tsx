@@ -405,19 +405,18 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
         {checking && <p role="status" className="fs-row-sub">{checking}</p>}
         {matches.length > 0 && (
           <section id="fs-business-matches" tabIndex={-1} className="fs-banner warn" style={{ display: 'grid', gap: 12 }}>
-            <strong>Is this the business you visited?</strong>
-            <span>Met someone new? Choose “Add new contact”. Visiting the same person again? Choose “Record revisit”.</span>
+            <strong>We found a similar business in our CRM</strong>
+            <span>Please select an option to keep customer details up to date.</span>
             {matches.map(m => (
               <div key={m.key || 'remote'} style={{ borderTop: '1px solid var(--border-color)', paddingTop: 10, overflowWrap: 'anywhere' }}>
                 <strong>{m.remote ? 'Possible match in another B2P profile' : [m.name, m.location].filter(Boolean).join(' · ')}</strong>
-                {m.reason && <div className="fs-row-sub">We found a match by {m.reason.toLowerCase()}</div>}
                 {m.key ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
                   {(['contact', 'revisit'] as const).map(kind => {
                     const selected = input.visit_kind === kind && input.business_key === m.key;
                     return <button key={kind} type="button" aria-pressed={selected}
                       className={selected ? 'btn-primary fs-btn' : 'btn-secondary fs-btn'}
                       onClick={() => choose(kind, m.key!)}>
-                      {selected && '✓ '}{kind === 'contact' ? 'Add new contact' : 'Record revisit'}
+                      {selected && '✓ '}<span aria-hidden="true">{kind === 'contact' ? '🟢' : '🔵'}</span>{' '}{kind === 'contact' ? 'Add New Contact' : 'Record Revisit'}
                     </button>;
                   })}
                 </div> : <p>Multiple matches. Save a draft and ask the office to confirm the business.</p>}
@@ -427,7 +426,7 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
               {(['branch','separate'] as const).map(kind => (
                 <button key={kind} type="button" aria-pressed={input.visit_kind === kind}
                   className={input.visit_kind === kind ? 'btn-primary fs-btn' : 'btn-secondary fs-btn'}
-                  onClick={() => choose(kind)}>{input.visit_kind === kind && '✓ '}{VISIT_KIND[kind]}</button>
+                  onClick={() => choose(kind)}>{input.visit_kind === kind && '✓ '}<span aria-hidden="true">{kind === 'branch' ? '🟡' : '⚪'}</span>{' '}{kind === 'branch' ? 'New Branch' : 'Different Business'}</button>
               ))}
             </div>
             {input.visit_kind && <span role="status">{VISIT_KIND[input.visit_kind]} selected.</span>}
