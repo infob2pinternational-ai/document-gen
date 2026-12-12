@@ -1425,7 +1425,7 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
               fontSize: '0.75rem',
               fontWeight: 800
             }}>
-              {todayEntries.length} Calls
+              {todayEntries.length} {todayEntries.length === 1 ? 'Call' : 'Calls'}
             </span>
           </div>
 
@@ -1445,48 +1445,60 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
             <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.8rem' }}>Enter a call above to start today's log.</p>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="daily-call-list">
             <style>{`
-              tr.daily-field-sale > td { background: rgba(20,184,166,.17); }
-              tr.daily-field-sale:hover > td { background: rgba(20,184,166,.25); }
-              tr.daily-field-sale > td:first-child { box-shadow: inset 4px 0 #0d9488; }
-              tr.daily-field-sale.is-editing > td { background: rgba(59,130,246,.19); }
-              tr.daily-field-sale > td:nth-child(5), tr.daily-field-sale > td:nth-child(6) { color: var(--text-primary) !important; }
+              .daily-call-list { container-type: inline-size; display: grid; gap: 12px; }
+              .daily-call-item {
+                display: grid; align-items: center; gap: 14px 22px;
+                grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto;
+                grid-template-areas: "company contact status actions" "details details details details";
+                padding: 17px 20px; border-radius: 12px; border: 1px solid var(--border-color,#e2e8f0);
+                font-size: .85rem; line-height: 1.45; overflow-wrap: anywhere;
+              }
+              .daily-call-item.daily-field-sale { background: rgba(20,184,166,.12); border-left: 4px solid #0d9488; padding-left: 17px; }
+              .daily-call-item.is-editing { background: rgba(59,130,246,.12); }
+              .daily-call-item .call-company { grid-area: company; }
+              .daily-call-item .call-company strong { font-size: .96rem; }
+              .daily-call-item .call-contact { grid-area: contact; }
+              .daily-call-item .call-status { grid-area: status; }
+              .daily-call-item .call-actions { grid-area: actions; display: flex; align-items: center; gap: 8px; }
+              .daily-call-item .call-actions button { min-width: 34px; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; }
+              .daily-call-item .call-details {
+                grid-area: details; display: flex; align-items: baseline; gap: 12px 24px;
+                padding-top: 12px; border-top: 1px solid var(--border-color,#dbe4ea);
+              }
+              .daily-call-item .call-note { flex: 1; min-width: 0; white-space: pre-wrap; }
+              .daily-call-item .call-meta { color: var(--text-secondary,#526277); font-size: .78rem; }
+              .daily-call-item .call-phone { display:flex; flex-wrap:wrap; gap: 6px; align-items:center; margin-top: 3px; }
+              .daily-call-item .call-phone a { display:inline-flex; padding: 4px; }
+              @container (max-width: 800px) {
+                .daily-call-item { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-areas: "company contact" "status actions" "details details"; }
+                .daily-call-item .call-details { flex-wrap: wrap; }
+                .daily-call-item .call-note { flex-basis: 100%; }
+              }
+              @container (max-width: 510px) {
+                .daily-call-item, .daily-call-item.daily-field-sale { grid-template-columns:minmax(0,1fr); grid-template-areas:"company" "contact" "status" "details" "actions"; padding:14px; gap:12px; }
+                .daily-call-item .call-actions button { min-width:44px; min-height:44px; }
+                .daily-call-item .call-actions button:first-child { flex:1; }
+                .daily-call-item .call-phone a { padding:8px; }
+              }
             `}</style>
-            <table style={{ width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ background: 'var(--bg-secondary, #f8fafc)', borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
-                  <th style={{ padding: '8px 10px', textAlign: 'left' }}>Company</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'left' }}>Contact</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'left' }}>Phone</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'left' }}>Result / Status</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'left' }}>Feedback</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'left' }}>Telecaller</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'center' }}>Sync</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'center' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {todayEntries.map((e) => {
+            {todayEntries.map((e) => {
                   const cleanPhone = (e.phone || '').replace(/\D/g, '');
                   const waNumber = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
                   return (
-                    <tr key={e.id} className={e.field_visit_id ? (e.id === editingId ? 'daily-field-sale is-editing' : 'daily-field-sale') : undefined} style={{
-                      borderBottom: '1px solid var(--border-color, #e2e8f0)',
-                      background: e.field_visit_id ? 'transparent' : e.id === editingId ? '#eff6ff' : undefined,
-                      transition: 'background 0.2s ease'
-                    }}>
-                      <td style={{ padding: '8px 10px', fontWeight: 600 }}>
-                        {e.company_name}
-                        <FieldSalesBadge entry={e} />
-                        {e.location && (
-                          <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{e.location}</div>
-                        )}
-                      </td>
-                      <td style={{ padding: '8px 10px' }}>{e.contact_person || '—'}</td>
-                      <td style={{ padding: '8px 10px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <article key={e.id} className={`daily-call-item ${e.field_visit_id ? 'daily-field-sale' : ''} ${e.id === editingId ? 'is-editing' : ''}`}>
+                      <div className="call-company">
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', rowGap: 4 }}>
+                          <strong>{e.company_name}</strong>
+                          <FieldSalesBadge entry={e} />
+                        </div>
+                        {e.location && <div className="call-meta" style={{ marginTop: 4 }}>{e.location}</div>}
+                      </div>
+                      <div className="call-contact">
+                        {e.contact_person && <strong>{e.contact_person}</strong>}
+                        <div className="call-phone">
                           <span>{e.phone}</span>
                           {cleanPhone && (
                             <>
@@ -1505,10 +1517,10 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
                             </>
                           )}
                         </div>
-                      </td>
-                      <td style={{ padding: '8px 10px' }}>
+                      </div>
+                      <div className="call-status">
                         <span style={{
-                          padding: '2px 8px',
+                          display: 'inline-block', padding: '4px 9px',
                           borderRadius: '4px',
                           fontSize: '0.75rem',
                           fontWeight: 700,
@@ -1523,54 +1535,56 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
                         }}>
                           {e.call_status}
                         </span>
-                      </td>
-                      <td style={{ padding: '8px 10px', color: '#475569', maxWidth: '240px' }}>
-                        {e.feedback || '—'}
-                        {e.requirements && e.requirements.length > 0 && (
-                          <div style={{ marginTop: '4px', fontSize: '0.75rem', color: '#64748b' }}>
-                            Services: {e.requirements.map(key => requirementLabel(key)).join(', ')}
-                            {e.requirement_other && e.requirements.includes('other') ? ` (${e.requirement_other})` : ''}
-                          </div>
-                        )}
-                      </td>
-                      <td style={{ padding: '8px 10px', fontSize: '0.8rem', color: '#64748b' }}>
-                        {e.created_by_name || e.created_by_email?.split('@')[0] || 'Staff'}
-                      </td>
-                      <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                        {e.google_sync_status === 'synced' ? (
-                          <span title="Synced with Google Sheets Data tab" style={{ color: '#16a34a', fontSize: '0.75rem', fontWeight: 700 }}>
-                            Synced
-                          </span>
-                        ) : e.google_sync_status === 'failed' ? (
-                          <button
-                            onClick={() => handleRetrySync(e.id)}
-                            title={`Sync Failed: ${e.google_sync_error || 'Click to retry'}`}
-                            style={{
-                              background: '#fee2e2',
-                              color: '#991b1b',
-                              border: 'none',
-                              borderRadius: '4px',
-                              padding: '2px 6px',
-                              fontSize: '0.7rem',
-                              cursor: 'pointer',
-                              fontWeight: 700
-                            }}
-                          >
-                            Retry Sync
-                          </button>
-                        ) : (
-                          <span style={{ color: '#d97706', fontSize: '0.75rem' }}>Pending</span>
-                        )}
-                      </td>
-                      <td style={{ padding: '8px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                      </div>
+                      <div className="call-details">
+                        <div className="call-note">
+                          {e.feedback || '—'}
+                          {e.requirements && e.requirements.length > 0 && (
+                            <div style={{ marginTop: '5px', fontSize: '0.78rem', color: 'var(--text-secondary,#526277)' }}>
+                              Services: {e.requirements.map(key => requirementLabel(key)).join(', ')}
+                              {e.requirement_other && e.requirements.includes('other') ? ` (${e.requirement_other})` : ''}
+                            </div>
+                          )}
+                        </div>
+                        <div className="call-meta">Telecaller · {' '}
+                          {e.created_by_name || e.created_by_email?.split('@')[0] || 'Staff'}
+                        </div>
+                        <div className="call-meta">Sync · {' '}
+                          {e.google_sync_status === 'synced' ? (
+                            <span title="Synced with Google Sheets Data tab" style={{ color: '#16a34a', fontSize: '0.75rem', fontWeight: 700 }}>
+                              Synced
+                            </span>
+                          ) : e.google_sync_status === 'failed' ? (
+                            <button
+                              onClick={() => handleRetrySync(e.id)}
+                              title={`Sync Failed: ${e.google_sync_error || 'Click to retry'}`}
+                              style={{
+                                background: '#fee2e2',
+                                color: '#991b1b',
+                                border: 'none',
+                                borderRadius: '4px',
+                                padding: '2px 6px',
+                                fontSize: '0.7rem',
+                                cursor: 'pointer',
+                                fontWeight: 700
+                              }}
+                            >
+                              Retry Sync
+                            </button>
+                          ) : (
+                            <span style={{ color: '#d97706', fontSize: '0.75rem' }}>Pending</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="call-actions">
                         <button
                           onClick={() => handleCallAgain(e)}
                           className="btn-ghost"
                           title="Call Again (prefill contact)"
                           style={{
-                            padding: '0.25rem 0.4rem',
+                            padding: '0.45rem 0.8rem',
                             color: '#1d4ed8',
-                            marginRight: '0.35rem',
+
                             background: '#eff6ff',
                             borderRadius: '4px',
                             fontSize: '0.75rem',
@@ -1586,7 +1600,7 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
                           style={{
                             padding: '0.25rem',
                             color: '#2563eb',
-                            marginRight: '0.35rem',
+
                             background: e.id === editingId ? '#dbeafe' : 'transparent',
                             borderRadius: '4px'
                           }}
@@ -1601,12 +1615,10 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
                         >
                           <Trash2 size={15} />
                         </button>
-                      </td>
-                    </tr>
+                      </div>
+                    </article>
                   );
                 })}
-              </tbody>
-            </table>
           </div>
         )}
       </div>
