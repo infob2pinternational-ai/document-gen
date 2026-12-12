@@ -257,7 +257,7 @@ test('a different phone still offers a new contact and revisit for the same busi
     await fillVisit(page, { name: i ? 'A B C Furniture' : 'ABC Furniture Pvt Ltd',
       phone: i ? '9000034555' : '9000034111', contact: i ? 'Owner' : 'Manager', location: 'Thrissur' });
     if (action) {
-      await expect(page.getByText('Possible existing business')).toBeVisible();
+      await expect(page.getByText('Is this the business you visited?')).toBeVisible();
       await page.getByRole('button', { name: 'Submit visit' }).click();
       await expect(page.getByText('Choose an existing business, a new branch or a different business.')).toBeVisible();
       await page.getByRole('button', { name: action }).click();

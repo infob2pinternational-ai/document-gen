@@ -405,12 +405,12 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
         {checking && <p role="status" className="fs-row-sub">{checking}</p>}
         {matches.length > 0 && (
           <section id="fs-business-matches" tabIndex={-1} className="fs-banner warn" style={{ display: 'grid', gap: 12 }}>
-            <strong>Possible existing business</strong>
-            <span>Check the business and location. A different phone number may belong to another contact.</span>
+            <strong>Is this the business you visited?</strong>
+            <span>Met someone new? Choose “Add new contact”. Visiting the same person again? Choose “Record revisit”.</span>
             {matches.map(m => (
               <div key={m.key || 'remote'} style={{ borderTop: '1px solid var(--border-color)', paddingTop: 10, overflowWrap: 'anywhere' }}>
                 <strong>{m.remote ? 'Possible match in another B2P profile' : [m.name, m.location].filter(Boolean).join(' · ')}</strong>
-                {m.reason && <div className="fs-row-sub">Matched by {m.reason.toLowerCase()}</div>}
+                {m.reason && <div className="fs-row-sub">We found a match by {m.reason.toLowerCase()}</div>}
                 {m.key ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
                   {(['contact', 'revisit'] as const).map(kind => {
                     const selected = input.visit_kind === kind && input.business_key === m.key;
@@ -430,7 +430,7 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
                   onClick={() => choose(kind)}>{input.visit_kind === kind && '✓ '}{VISIT_KIND[kind]}</button>
               ))}
             </div>
-            {input.visit_kind && <span role="status">{VISIT_KIND[input.visit_kind]} · Saved in your current profile. Existing details stay unchanged.</span>}
+            {input.visit_kind && <span role="status">{VISIT_KIND[input.visit_kind]} selected.</span>}
           </section>
         )}
 
