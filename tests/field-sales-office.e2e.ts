@@ -7,6 +7,10 @@ let backend: Awaited<ReturnType<typeof createBackend>>;
 let n = 0;
 test.beforeEach(async ({ page }) => {
   backend = await createBackend();
+  const greeting = page.getByRole("button", { name: /Got it 🎉/ });
+  await page.addLocatorHandler(greeting, () => greeting.click());
+  const backup = page.getByRole("button", { name: "Dismiss for today" });
+  await page.addLocatorHandler(backup, () => backup.press('Enter'));
   await page.route(`${SUPABASE_URL}/**`, route => backend.handle(route));
   page.on('dialog', dialog => dialog.accept());
 });
@@ -142,7 +146,7 @@ test('an approved visit is handed to Daily Calling, not to a CRM lead, with the 
 });
 
 test('a visit whose phone already belongs to a lead is still flagged here, and approving it only hands off to Daily Calling (no lead created or linked by this screen)', async ({ page }) => {
-  await submitVisit(U.salesA, { business_name: 'Existing Shop A (revisit)', phone: '098765 43210' });   // same number as an existing lead
+  await submitVisit(U.salesA, { business_name: 'Existing Shop A (revisit)', visit_kind: 'separate', phone: '098765 43210' });   // same number as an existing lead
   await openReview(page, EMAIL.owner);
   await expect(row(page, /Existing Shop A \(revisit\)/)).toContainText('Possible duplicate');
   await row(page, /Existing Shop A \(revisit\)/).click();
@@ -185,4 +189,18 @@ test('the review screen works at phone width: the open visit replaces the list a
   await expect(page.getByTestId('visit-list')).toBeHidden();
   await panel(page).getByRole('button', { name: '← Back to list' }).click();
   await expect(page.getByTestId('visit-list')).toBeVisible();
+});
+
+test('office can review two contacts without changing the first visit', async ({ page }) => {
+  await submitVisit(U.salesA, { business_name: 'River Travel', contact_person: 'First manager', location: 'Kochi' });
+  const [match] = await backend.rpcAs(U.salesA, 'field_business_matches', {
+    p_company: A, p_visit: visitId(), p_name: 'River Travel', p_location: 'Kochi', p_phone: '9000012398'
+  });
+  await submitVisit(U.salesA, { business_name: 'River Travel Ltd', phone: '9000012398', location: 'Kochi',
+    contact_person: 'Second manager', visit_kind: 'contact', business_key: match.key });
+  await openReview(page, EMAIL.owner);
+  await row(page, /River Travel Ltd/).click();
+  await expect(panel(page)).toContainText('Business contacts and visit history');
+  await expect(panel(page)).toContainText('First manager');
+  await expect(panel(page)).toContainText('Second manager');
 });

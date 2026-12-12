@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../services/supabaseClient';
-import { createSupabaseFieldSalesApi, normalizePhone, toFieldSalesError, STATUS_LABEL } from '../../services/fieldVisitService';
-import type { FieldSalesApi, FieldVisit, FieldVisitEvent, FieldVisitStatus } from '../../services/fieldVisitService';
+import { VISIT_KIND, createSupabaseFieldSalesApi, normalizePhone, toFieldSalesError, STATUS_LABEL } from '../../services/fieldVisitService';
+import type { BusinessActivity, FieldSalesApi, FieldVisit, FieldVisitEvent, FieldVisitStatus } from '../../services/fieldVisitService';
 import { EVENT_LABEL, requirementText } from './fieldSalesText';
 import './fieldSales.css';
 
@@ -243,6 +243,14 @@ const VisitPanel: React.FC<VisitPanelProps> = ({ visit, api, companyName, duplic
   const [noteFor, setNoteFor] = useState<'reject' | 'request_correction' | null>(null);
   const [note, setNote] = useState('');
 
+  const [history, setHistory] = useState<BusinessActivity[]>([]);
+  useEffect(() => {
+    let active = true;
+    setHistory([]);
+    api.history(visit.id).then(rows => { if (active) setHistory(rows); }).catch(() => {});
+    return () => { active = false; };
+  }, [api, visit.id, visit.updated_at]);
+
   const loadEvents = useCallback(() => {
     api.listEvents(visit.id).then(setEvents).catch(() => setEvents([]));
   }, [api, visit.id]);
@@ -294,6 +302,7 @@ const VisitPanel: React.FC<VisitPanelProps> = ({ visit, api, companyName, duplic
 
       <h4>Details</h4>
       <dl>
+        {visit.visit_kind && <><dt>Visit type</dt><dd>{VISIT_KIND[visit.visit_kind]}</dd></>}
         <dt>Phone</dt><dd><a href={`tel:${visit.phone}`}>{visit.phone}</a></dd>
         <dt>Contact</dt><dd>{visit.contact_person || '—'}</dd>
         <dt>Location</dt><dd>{visit.location || '—'}</dd>
@@ -304,9 +313,23 @@ const VisitPanel: React.FC<VisitPanelProps> = ({ visit, api, companyName, duplic
         <dt>Follow-up asked</dt><dd>{formatDate(visit.follow_up_date) || '—'}</dd>
       </dl>
 
+      {history.length > 1 && (
+        <section>
+          <h4>Business contacts and visit history</h4>
+          {history.map(item => (
+            <div key={item.visit_id || 'source'} className="fs-card" style={{ padding: 12, marginBottom: 8, overflowWrap: 'anywhere' }}>
+              <strong>{item.person || item.nm}</strong> · {item.ph || 'No phone'}
+              <div>{formatDateTime(item.stamp)} · {item.visit_kind ? VISIT_KIND[item.visit_kind] : item.visit_id ? 'Visit' : 'Existing record'}</div>
+              {item.status && <div>{STATUS_LABEL[item.status]}</div>}
+              {item.remarks && <div>{item.remarks}</div>}
+              {item.follow_up_date && <div>Follow-up: {formatDate(item.follow_up_date)}</div>}
+            </div>
+          ))}
+        </section>
+      )}
       {visit.status === 'approved' && (
         <div className="fs-banner ok" role="status" style={{ marginTop: '0.75rem' }}>
-          Approved. Handed to Daily Calling for a telecaller to follow up - find it there by phone number or business name.
+          {visit.calling_reused ? 'Approved. This contact already has a Daily Calling entry.' : 'Approved. Handed to Daily Calling. Find the entry by phone number or business name.'}
         </div>
       )}
 

@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../services/supabaseClient';
 import {
-  FieldVisitStore, createSupabaseFieldSalesApi, emptyVisit, inputFromVisit, validateVisit, toFieldSalesError,
+  VISIT_KIND, FieldVisitStore, createSupabaseFieldSalesApi, emptyVisit, inputFromVisit, validateVisit, toFieldSalesError,
   fieldSalesAccessCache, REQUIREMENT_OPTIONS, STATUS_LABEL
 } from '../../services/fieldVisitService';
 import type {
-  FieldErrors, FieldSalesApi, FieldSalesCompany, FieldVisit, FieldVisitEvent, FieldVisitInput, FieldVisitStatus, LocalVisit, RequirementKey
+  BusinessMatch, FieldErrors, FieldSalesApi, FieldSalesCompany, FieldVisit, FieldVisitEvent, FieldVisitInput, FieldVisitStatus, LocalVisit, RequirementKey
 } from '../../services/fieldVisitService';
 import { EVENT_LABEL, requirementText } from './fieldSalesText';
 import { ensureSignedOutOnThisDevice } from './fieldSalesGate';
@@ -133,7 +133,7 @@ export const FieldSalesApp: React.FC<FieldSalesAppProps> = ({ userId, userEmail,
 
   if (view.name === 'form') {
     return (
-      <VisitForm
+      <VisitForm api={api}
         key={view.input.id}
         initial={view.input}
         companies={companies}
@@ -263,6 +263,7 @@ export const FieldSalesApp: React.FC<FieldSalesAppProps> = ({ userId, userEmail,
 // ─── New / edit visit ──────────────────────────────────────────────────────
 
 interface VisitFormProps {
+  api: FieldSalesApi;
   initial: FieldVisitInput;
   companies: FieldSalesCompany[];
   correctionOf: FieldVisitStatus | null;
@@ -274,7 +275,7 @@ interface VisitFormProps {
   onSubmit: (input: FieldVisitInput) => Promise<void>;
 }
 
-const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf, topNote, existsLocally, onCancel, onDiscard, onSaveDraft, onSubmit }) => {
+const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correctionOf, topNote, existsLocally, onCancel, onDiscard, onSaveDraft, onSubmit }) => {
   const [input, setInput] = useState<FieldVisitInput>(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
@@ -284,10 +285,40 @@ const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf,
   useEffect(() => {
     if (companies.length === 1 && !input.company_id) setInput(prev => (prev.company_id ? prev : { ...prev, company_id: companies[0].id }));
   }, [companies, input.company_id]);
+  const [matches, setMatches] = useState<BusinessMatch[]>([]);
+  const [checking, setChecking] = useState('');
+  const { company_id, business_name, location, phone } = input;
+  useEffect(() => {
+    let active = true;
+    setMatches([]);
+    setChecking('');
+    if (!company_id || (business_name.trim().length < 2 && phone.replace(/\D/g, '').length < 10)) return;
+    setChecking('Checking for existing businesses…');
+    const check = async () => {
+      try {
+        const results = await api.matches(input);
+        if (active) {
+          setMatches(results);
+          setChecking('');
+        }
+      } catch {
+        if (active) setChecking('Match check unavailable. Saved visits are checked when they sync.');
+      }
+    };
+    const timer = setTimeout(check, 450);
+    window.addEventListener('online', check);
+    return () => { active = false; clearTimeout(timer); window.removeEventListener('online', check); };
+  }, [api, company_id, business_name, location, phone]);
+  const choose = (kind: FieldVisitInput['visit_kind'], key?: string) => {
+    setInput(prev => ({ ...prev, visit_kind: kind, business_key: key }));
+    setFailure('');
+  };
   const staleCompany = companies.length > 0 && !!input.company_id && !companies.some(c => c.id === input.company_id);
   const dirty = JSON.stringify({ ...input, company_id: '' }) !== JSON.stringify({ ...initial, company_id: '' });
   const set = <K extends keyof FieldVisitInput>(key: K, value: FieldVisitInput[K]) => {
-    setInput(prev => ({ ...prev, [key]: value }));
+    const identityChanged = ['company_id', 'business_name', 'location', 'phone'].includes(key);
+    setInput(prev => ({ ...prev, [key]: value, ...(identityChanged ? { visit_kind: undefined, business_key: undefined } : {}) }));
+    if (identityChanged) setMatches([]);
     if (errors[key]) setErrors(prev => ({ ...prev, [key]: undefined }));
   };
   const toggleRequirement = (key: RequirementKey) =>
@@ -298,6 +329,13 @@ const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf,
     const found = validateVisit(input, mode);
     if (staleCompany && mode === 'submit') found.company_id = 'Choose your current company before submitting.';
     if (mode === 'submit' && !input.interest_level) found.interest_level = 'Choose Hot, Warm or Cold before submitting.';
+    if (mode === 'submit' && input.visit_kind === 'contact' && !input.contact_person.trim()) found.contact_person = 'Enter the new contact person.';
+    if (mode === 'submit' && matches.length && (!input.visit_kind ||
+      (['contact','revisit'].includes(input.visit_kind) && !matches.some(m => m.key === input.business_key)))) {
+      setFailure('Choose an existing business, a new branch or a different business.');
+      document.getElementById('fs-business-matches')?.focus();
+      return;
+    }
     setErrors(found);
     if (Object.values(found).some(Boolean)) {
       setFailure('Please fix the highlighted fields.');
@@ -354,7 +392,7 @@ const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf,
           {errorText('phone')}
         </div>
         <div className="fs-field">
-          <label htmlFor="fs-contact_person">Contact person <span className="fs-optional">(optional)</span></label>
+          <label htmlFor="fs-contact_person">Contact person <span className="fs-optional">{input.visit_kind === 'contact' ? '(required)' : '(optional)'}</span></label>
           <input {...field('contact_person')} value={input.contact_person} onChange={e => set('contact_person', e.target.value)} autoComplete="name" maxLength={200} />
           {errorText('contact_person')}
         </div>
@@ -363,6 +401,38 @@ const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf,
           <input {...field('location')} value={input.location} onChange={e => set('location', e.target.value)} maxLength={300} />
           {errorText('location')}
         </div>
+
+        {checking && <p role="status" className="fs-row-sub">{checking}</p>}
+        {matches.length > 0 && (
+          <section id="fs-business-matches" tabIndex={-1} className="fs-banner warn" style={{ display: 'grid', gap: 12 }}>
+            <strong>Possible existing business</strong>
+            <span>Check the business and location. A different phone number may belong to another contact.</span>
+            {matches.map(m => (
+              <div key={m.key || 'remote'} style={{ borderTop: '1px solid var(--border-color)', paddingTop: 10, overflowWrap: 'anywhere' }}>
+                <strong>{m.remote ? 'Possible match in another B2P profile' : [m.name, m.location].filter(Boolean).join(' · ')}</strong>
+                {m.reason && <div className="fs-row-sub">Matched by {m.reason.toLowerCase()}</div>}
+                {m.key ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                  {(['contact', 'revisit'] as const).map(kind => {
+                    const selected = input.visit_kind === kind && input.business_key === m.key;
+                    return <button key={kind} type="button" aria-pressed={selected}
+                      className={selected ? 'btn-primary fs-btn' : 'btn-secondary fs-btn'}
+                      onClick={() => choose(kind, m.key!)}>
+                      {selected && '✓ '}{kind === 'contact' ? 'Add new contact' : 'Record revisit'}
+                    </button>;
+                  })}
+                </div> : <p>Multiple matches. Save a draft and ask the office to confirm the business.</p>}
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {(['branch','separate'] as const).map(kind => (
+                <button key={kind} type="button" aria-pressed={input.visit_kind === kind}
+                  className={input.visit_kind === kind ? 'btn-primary fs-btn' : 'btn-secondary fs-btn'}
+                  onClick={() => choose(kind)}>{input.visit_kind === kind && '✓ '}{VISIT_KIND[kind]}</button>
+              ))}
+            </div>
+            {input.visit_kind && <span role="status">{VISIT_KIND[input.visit_kind]} · Saved in your current profile. Existing details stay unchanged.</span>}
+          </section>
+        )}
 
         <div className="fs-field">
           <span className="fs-label" id="fs-requirements-label">What do they need?</span>
@@ -463,6 +533,7 @@ const VisitDetail: React.FC<{ visit: FieldVisit; api: FieldSalesApi; companyName
         <div className="fs-card" style={{ padding: '0.9rem' }}>
           <dl>
             {companyName && <><dt>Company</dt><dd>{companyName}</dd></>}
+            {visit.visit_kind && <><dt>Visit type</dt><dd>{VISIT_KIND[visit.visit_kind]}</dd></>}
             <dt>Phone</dt><dd>{visit.phone}</dd>
             <dt>Contact</dt><dd>{visit.contact_person || '—'}</dd>
             <dt>Location</dt><dd>{visit.location || '—'}</dd>

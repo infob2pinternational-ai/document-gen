@@ -89,7 +89,16 @@ export const STATUS_LABEL: Record<FieldVisitStatus, string> = {
 };
 
 /** What the salesperson types. `id` is created on the device and never changes: it is what makes retries safe. */
+export const VISIT_KIND = { contact: 'New contact', revisit: 'Revisit', separate: 'Different business', branch: 'New branch' };
+export type BusinessMatch = { key: string | null; remote: boolean; name?: string; location?: string; reason?: string };
+export type BusinessActivity = {
+  visit_id: string | null; nm: string; person?: string; ph?: string; stamp: string;
+  visit_kind?: keyof typeof VISIT_KIND; status?: FieldVisitStatus; remarks?: string; follow_up_date?: string;
+};
+
 export interface FieldVisitInput {
+  business_key?: string;
+  visit_kind?: keyof typeof VISIT_KIND;
   id: string;
   company_id: string;
   business_name: string;
@@ -107,6 +116,9 @@ export interface FieldVisitInput {
 
 /** A visit as stored on the server. */
 export interface FieldVisit {
+  business_key?: string | null;
+  visit_kind?: keyof typeof VISIT_KIND | null;
+  calling_reused?: boolean | null;
   id: string;
   company_id: string;
   salesperson_id: string | null;
@@ -282,6 +294,7 @@ export function inputFromVisit(visit: FieldVisit): FieldVisitInput {
     id: visit.id, company_id: visit.company_id, business_name: visit.business_name || '', phone: visit.phone || '',
     contact_person: visit.contact_person || '', location: visit.location || '',
     requirements: [...(visit.requirements || [])], requirement_other: visit.requirement_other || '',
+    visit_kind: visit.visit_kind || undefined, business_key: visit.business_key || undefined,
     interest_level: visit.interest_level ?? '',
     estimated_budget: visit.estimated_budget === null || visit.estimated_budget === undefined ? '' : String(Number(visit.estimated_budget)),
     remarks: visit.remarks || '', follow_up_date: visit.follow_up_date || '',
@@ -294,6 +307,7 @@ export function toServerPayload(input: FieldVisitInput): Record<string, unknown>
   return {
     id: input.id,
     company_id: input.company_id,
+    ...(input.visit_kind ? { visit_kind: input.visit_kind, business_key: input.business_key } : {}),
     business_name: input.business_name.trim(),
     phone: input.phone.trim(),
     contact_person: input.contact_person.trim(),
@@ -312,6 +326,8 @@ export function toServerPayload(input: FieldVisitInput): Record<string, unknown>
 
 export interface FieldSalesApi {
   /** Companies the signed-in user may submit visits for. */
+  matches(input: FieldVisitInput): Promise<BusinessMatch[]>;
+  history(id: string): Promise<BusinessActivity[]>;
   companies(): Promise<FieldSalesCompany[]>;
   saveVisit(payload: Record<string, unknown>): Promise<{ result: string; visit: FieldVisit }>;
   /** Visits the signed-in user is allowed to see (their own, or a company's for reviewers). */
@@ -345,6 +361,11 @@ export function createSupabaseFieldSalesApi(client: any): FieldSalesApi {
     return response.data || [];
   };
   return {
+    matches: input => rpc('field_business_matches', {
+      p_company: input.company_id, p_visit: input.id, p_name: input.business_name.trim(),
+      p_location: input.location.trim(), p_phone: input.phone.trim()
+    }),
+    history: id => rpc('field_business_history', { p_visit: id }),
     companies: async () => (await rpc('my_field_sales_companies')) || [],
     saveVisit: payload => rpc('save_field_visit', { p_visit: payload }),
     listVisits: companyId => select(c => {

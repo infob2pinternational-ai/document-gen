@@ -248,3 +248,23 @@ test('the form and dashboard fit a phone screen without sideways scrolling, with
     expect(await page.getByLabel(label).evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   }
 });
+
+test('a different phone still offers a new contact and revisit for the same business', async ({ page }) => {
+  await signIn(page, EMAIL.salesA);
+  await ready(page);
+  for (const [i, action] of ['', 'Add new contact', 'Record revisit'].entries()) {
+    await page.getByRole('button', { name: '+ New visit' }).click();
+    await fillVisit(page, { name: i ? 'A B C Furniture' : 'ABC Furniture Pvt Ltd',
+      phone: i ? '9000034555' : '9000034111', contact: i ? 'Owner' : 'Manager', location: 'Thrissur' });
+    if (action) {
+      await expect(page.getByText('Possible existing business')).toBeVisible();
+      await page.getByRole('button', { name: 'Submit visit' }).click();
+      await expect(page.getByText('Choose an existing business, a new branch or a different business.')).toBeVisible();
+      await page.getByRole('button', { name: action }).click();
+    }
+    await page.getByRole('button', { name: 'Submit visit' }).click();
+    await expect(page.getByTestId('notice')).toHaveText('1 visit sent.');
+  }
+  expect(await backend.sql('select count(distinct business_key)::int businesses, count(distinct phone)::int phones,count(*)::int visits from field_visits'))
+    .toEqual([{ businesses: 1, phones: 2, visits: 3 }]);
+});
