@@ -1401,14 +1401,14 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
         background: 'var(--bg-primary, #ffffff)',
         border: '1px solid var(--border-color, #e2e8f0)',
         borderRadius: '12px',
-        padding: '1.25rem',
+        padding: '0.875rem 1rem',
         boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)'
       }}>
         <div style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          marginBottom: '1rem',
+          marginBottom: '0.55rem',
           flexWrap: 'wrap',
           gap: '0.5rem'
         }}>
@@ -1447,40 +1447,44 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
         ) : (
           <div className="daily-call-list">
             <style>{`
-              .daily-call-list { container-type: inline-size; display: grid; gap: 12px; }
+              .daily-call-list { container-type: inline-size; display: grid; gap: 6px; }
               .daily-call-item {
-                display: grid; align-items: center; gap: 14px 22px;
-                grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto;
-                grid-template-areas: "company contact status actions" "details details details details";
-                padding: 17px 20px; border-radius: 12px; border: 1px solid var(--border-color,#e2e8f0);
-                font-size: .85rem; line-height: 1.45; overflow-wrap: anywhere;
+                display: grid; align-items: center; gap: 4px 14px;
+                grid-template-columns: minmax(0,1fr) 166px minmax(0,1.45fr) minmax(0,1fr) auto;
+                grid-template-areas: "company contact note status actions" "company contact note caller sync";
+                padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-color,#e2e8f0);
+                font-size: .82rem; line-height: 1.35; overflow-wrap: anywhere;
               }
-              .daily-call-item.daily-field-sale { background: rgba(20,184,166,.12); border-left: 4px solid #0d9488; padding-left: 17px; }
-              .daily-call-item.is-editing { background: rgba(59,130,246,.12); }
+              .daily-call-item.daily-field-sale {
+                background: rgba(20,184,166,.20); border-color: rgba(13,148,136,.45);
+                border-left: 5px solid #0d9488; padding-left: 8px;
+              }
+              .daily-call-item.is-editing { outline: 2px solid #3b82f6; outline-offset: -2px; }
               .daily-call-item .call-company { grid-area: company; }
-              .daily-call-item .call-company strong { font-size: .96rem; }
+              .daily-call-item .call-company strong { font-size: .88rem; }
               .daily-call-item .call-contact { grid-area: contact; }
               .daily-call-item .call-status { grid-area: status; }
-              .daily-call-item .call-actions { grid-area: actions; display: flex; align-items: center; gap: 8px; }
-              .daily-call-item .call-actions button { min-width: 34px; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; }
-              .daily-call-item .call-details {
-                grid-area: details; display: flex; align-items: baseline; gap: 12px 24px;
-                padding-top: 12px; border-top: 1px solid var(--border-color,#dbe4ea);
-              }
-              .daily-call-item .call-note { flex: 1; min-width: 0; white-space: pre-wrap; }
-              .daily-call-item .call-meta { color: var(--text-secondary,#526277); font-size: .78rem; }
-              .daily-call-item .call-phone { display:flex; flex-wrap:wrap; gap: 6px; align-items:center; margin-top: 3px; }
+              .daily-call-item .call-actions { grid-area: actions; display: flex; align-items: center; gap: 4px; }
+              .daily-call-item .call-actions button { min-width: 30px; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; }
+              .daily-call-item .call-details { display: contents; }
+              .daily-call-item .call-note { grid-area: note; min-width: 0; white-space: pre-wrap; }
+              .daily-call-item .call-meta { color: var(--text-secondary,#526277); font-size: .75rem; }
+              .daily-call-item .call-caller { grid-area: caller; }
+              .daily-call-item .call-sync { grid-area: sync; justify-self: center; }
+              .daily-call-item .call-phone { display:flex; flex-wrap:wrap; gap: 4px; align-items:center; }
               .daily-call-item .call-phone a { display:inline-flex; padding: 4px; }
-              @container (max-width: 800px) {
-                .daily-call-item { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-areas: "company contact" "status actions" "details details"; }
-                .daily-call-item .call-details { flex-wrap: wrap; }
-                .daily-call-item .call-note { flex-basis: 100%; }
+              @container (max-width: 860px) {
+                .daily-call-item { grid-template-columns: minmax(0,1fr) 166px auto;
+                  grid-template-areas: "company contact status" "note note caller" "note note sync" "note note actions"; }
+                .daily-call-item .call-sync { justify-self: start; }
               }
-              @container (max-width: 510px) {
-                .daily-call-item, .daily-call-item.daily-field-sale { grid-template-columns:minmax(0,1fr); grid-template-areas:"company" "contact" "status" "details" "actions"; padding:14px; gap:12px; }
+              @container (max-width: 590px) {
+                .daily-call-item { grid-template-columns: minmax(0,1fr) auto; gap: 7px;
+                  grid-template-areas: "company company" "contact contact" "status status" "note note" "caller sync" "actions actions"; }
+                .daily-call-item .call-contact { display:flex; flex-wrap:wrap; align-items:center; gap: 4px 12px; }
                 .daily-call-item .call-actions button { min-width:44px; min-height:44px; }
                 .daily-call-item .call-actions button:first-child { flex:1; }
-                .daily-call-item .call-phone a { padding:8px; }
+                .daily-call-item .call-phone a { padding:7px; }
               }
             `}</style>
             {todayEntries.map((e) => {
@@ -1540,16 +1544,16 @@ export const TelecallingDailyEntry: React.FC<TelecallingDailyEntryProps> = ({
                         <div className="call-note">
                           {e.feedback || '—'}
                           {e.requirements && e.requirements.length > 0 && (
-                            <div style={{ marginTop: '5px', fontSize: '0.78rem', color: 'var(--text-secondary,#526277)' }}>
+                            <div style={{ marginTop: '2px', fontSize: '0.75rem', color: 'var(--text-secondary,#526277)' }}>
                               Services: {e.requirements.map(key => requirementLabel(key)).join(', ')}
                               {e.requirement_other && e.requirements.includes('other') ? ` (${e.requirement_other})` : ''}
                             </div>
                           )}
                         </div>
-                        <div className="call-meta">Telecaller · {' '}
+                        <div className="call-meta call-caller">Telecaller · {' '}
                           {e.created_by_name || e.created_by_email?.split('@')[0] || 'Staff'}
                         </div>
-                        <div className="call-meta">Sync · {' '}
+                        <div className="call-meta call-sync">Sync · {' '}
                           {e.google_sync_status === 'synced' ? (
                             <span title="Synced with Google Sheets Data tab" style={{ color: '#16a34a', fontSize: '0.75rem', fontWeight: 700 }}>
                               Synced

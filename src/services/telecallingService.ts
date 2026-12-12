@@ -269,6 +269,8 @@ class TelecallingService {
         const q = Array.isArray(row.queue) ? row.queue[0] : row.queue;
         return {
           id: row.id,
+          field_visit_id: row.field_visit_id ?? null,
+          salesperson_email: row.salesperson_email ?? null,
           company_id: row.company_id,
           entry_date: row.entry_date,
           company_name: row.company_name,
