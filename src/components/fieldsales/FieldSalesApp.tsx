@@ -284,6 +284,7 @@ const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf,
   useEffect(() => {
     if (companies.length === 1 && !input.company_id) setInput(prev => (prev.company_id ? prev : { ...prev, company_id: companies[0].id }));
   }, [companies, input.company_id]);
+  const staleCompany = companies.length > 0 && !!input.company_id && !companies.some(c => c.id === input.company_id);
   const dirty = JSON.stringify({ ...input, company_id: '' }) !== JSON.stringify({ ...initial, company_id: '' });
   const set = <K extends keyof FieldVisitInput>(key: K, value: FieldVisitInput[K]) => {
     setInput(prev => ({ ...prev, [key]: value }));
@@ -295,6 +296,7 @@ const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf,
   const run = async (mode: 'draft' | 'submit') => {
     if (busyRef.current) return;
     const found = validateVisit(input, mode);
+    if (staleCompany && mode === 'submit') found.company_id = 'Choose your current company before submitting.';
     setErrors(found);
     if (Object.values(found).some(Boolean)) {
       setFailure('Please fix the highlighted fields.');
@@ -329,10 +331,10 @@ const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf,
       <form className="fs-body" noValidate onSubmit={event => { event.preventDefault(); void run('submit'); }}>
         {topNote && <div className="fs-banner warn" role="status">{correctionOf === 'needs_correction' ? `Office note: ${topNote}` : topNote}</div>}
 
-        {companies.length !== 1 && (
+        {(companies.length !== 1 || staleCompany) && (
           <div className="fs-field">
             <label htmlFor="fs-company_id">Company</label>
-            <select {...field('company_id')} value={input.company_id} onChange={e => set('company_id', e.target.value)} disabled={Boolean(correctionOf)}>
+            <select {...field('company_id')} value={staleCompany ? '' : input.company_id} onChange={e => set('company_id', e.target.value)} disabled={Boolean(correctionOf) && !staleCompany}>
               <option value="">{companies.length === 0 ? 'No company available yet (saved as draft only)' : 'Choose a company'}</option>
               {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
             </select>
@@ -380,6 +382,17 @@ const VisitForm: React.FC<VisitFormProps> = ({ initial, companies, correctionOf,
           </div>
         )}
 
+        <div className="fs-field">
+          <label htmlFor="fs-interest_level">Customer interest level <span className="fs-optional">(optional)</span></label>
+          <select {...field('interest_level')} value={input.interest_level ?? ''}
+            onChange={e => set('interest_level', e.target.value as FieldVisitInput['interest_level'])}>
+            <option value="">Not rated</option>
+            <option>Hot</option>
+            <option>Warm</option>
+            <option>Cold</option>
+          </select>
+          {errorText('interest_level')}
+        </div>
         <div className="fs-field">
           <label htmlFor="fs-estimated_budget">Estimated budget (₹) <span className="fs-optional">(optional)</span></label>
           <input {...field('estimated_budget')} value={input.estimated_budget} onChange={e => set('estimated_budget', e.target.value)} inputMode="decimal" />
@@ -449,6 +462,7 @@ const VisitDetail: React.FC<{ visit: FieldVisit; api: FieldSalesApi; companyName
             <dt>Contact</dt><dd>{visit.contact_person || '—'}</dd>
             <dt>Location</dt><dd>{visit.location || '—'}</dd>
             <dt>Requirements</dt><dd>{requirementText(visit.requirements, visit.requirement_other) || '—'}</dd>
+            <dt>Customer interest</dt><dd>{visit.interest_level || 'Not rated'}</dd>
             <dt>Budget</dt><dd>{visit.estimated_budget !== null && visit.estimated_budget !== '' ? `₹${Number(visit.estimated_budget).toLocaleString('en-IN')}` : '—'}</dd>
             <dt>Remarks</dt><dd>{visit.remarks || '—'}</dd>
             <dt>Follow-up</dt><dd>{formatDate(visit.follow_up_date) || '—'}</dd>

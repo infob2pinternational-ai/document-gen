@@ -298,6 +298,7 @@ const VisitPanel: React.FC<VisitPanelProps> = ({ visit, api, companyName, duplic
         <dt>Contact</dt><dd>{visit.contact_person || '—'}</dd>
         <dt>Location</dt><dd>{visit.location || '—'}</dd>
         <dt>Requirements</dt><dd>{requirementText(visit.requirements, visit.requirement_other) || '—'}</dd>
+        <dt>Customer interest</dt><dd>{visit.interest_level || 'Not rated'}</dd>
         <dt>Budget</dt><dd>{visit.estimated_budget !== null && visit.estimated_budget !== '' ? `₹${Number(visit.estimated_budget).toLocaleString('en-IN')}` : '—'}</dd>
         <dt>Remarks</dt><dd>{visit.remarks || '—'}</dd>
         <dt>Follow-up asked</dt><dd>{formatDate(visit.follow_up_date) || '—'}</dd>

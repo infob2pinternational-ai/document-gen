@@ -241,6 +241,32 @@ test('cached access only opens the screens, expires after seven days, and sign-o
 // End to end against the real database functions
 // ---------------------------------------------------------------------------
 
+test('interest levels survive offline sync, retries and edits without guessing legacy ratings', async () => {
+  const db = await setup();
+  try {
+    await asAdmin(db);
+    for (const file of ['20261112000002_field_visit_service_catalog_update', '20261212000001_field_visit_interest']) {
+      await db.exec(readFileSync(new URL('../database/migrations/' + file + '.sql', import.meta.url), 'utf8'));
+    }
+    const api = createSupabaseFieldSalesApi(fakeSupabase(db, () => U.salesA));
+    const store = new FieldVisitStore(U.salesA, memoryStorage(), api);
+    const input = filled({ requirements: ['digital_marketing'] });
+    const saved = (await api.saveVisit(toServerPayload(input))).visit;
+    assert.equal(saved.interest_level, null);
+    for (const level of ['Hot', 'Warm', 'Cold']) {
+      store.saveDraft({ ...input, interest_level: level });
+      store.queueForSubmit(store.getLocalById(input.id));
+      assert.equal((await store.sync()).sent, 1);
+      const visit = (await api.listVisits(A))[0];
+      assert.equal(inputFromVisit(visit).interest_level, level);
+      assert.equal((await api.saveVisit(toServerPayload(input))).visit.interest_level, level);
+    }
+    assert.ok(validateVisit({ ...input, interest_level: 'Invalid' }, 'submit').interest_level);
+    await assert.rejects(api.saveVisit({ ...toServerPayload(input), interest_level: 'Invalid' }));
+    assert.equal((await api.saveVisit({ ...toServerPayload(input), interest_level: '' })).visit.interest_level, null);
+  } finally { await db.close(); }
+});
+
 test('end to end: offline draft, sync, office review, correction, conversion to a CRM lead with follow-up, and history', async () => {
   const db = await setup();
   try {

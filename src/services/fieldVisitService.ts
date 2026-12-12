@@ -98,6 +98,7 @@ export interface FieldVisitInput {
   location: string;
   requirements: RequirementKey[];
   requirement_other: string;
+  interest_level?: 'Hot' | 'Warm' | 'Cold' | '';
   estimated_budget: string;
   remarks: string;
   follow_up_date: string;
@@ -117,6 +118,7 @@ export interface FieldVisit {
   contact_person: string | null;
   requirements: RequirementKey[];
   requirement_other: string | null;
+  interest_level?: 'Hot' | 'Warm' | 'Cold' | null;
   estimated_budget: number | string | null;
   remarks: string | null;
   follow_up_date: string | null;
@@ -259,6 +261,7 @@ export function validateVisit(input: FieldVisitInput, mode: 'draft' | 'submit'):
     errors.requirement_other = 'Say what the other requirement is.';
   }
   if (input.remarks.length > 2000) errors.remarks = 'Remarks are too long (2000 characters at most).';
+  if (input.interest_level && !['Hot', 'Warm', 'Cold'].includes(input.interest_level)) errors.interest_level = 'Choose Hot, Warm or Cold.';
   const budget = input.estimated_budget.trim();
   if (budget && (!/^[0-9]+(\.[0-9]{1,2})?$/.test(budget) || Number(budget) >= 1e12)) errors.estimated_budget = 'Enter the budget as a number, for example 25000.';
   if (input.follow_up_date && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(input.follow_up_date)) errors.follow_up_date = 'Choose a valid date.';
@@ -279,6 +282,7 @@ export function inputFromVisit(visit: FieldVisit): FieldVisitInput {
     id: visit.id, company_id: visit.company_id, business_name: visit.business_name || '', phone: visit.phone || '',
     contact_person: visit.contact_person || '', location: visit.location || '',
     requirements: [...(visit.requirements || [])], requirement_other: visit.requirement_other || '',
+    interest_level: visit.interest_level ?? '',
     estimated_budget: visit.estimated_budget === null || visit.estimated_budget === undefined ? '' : String(Number(visit.estimated_budget)),
     remarks: visit.remarks || '', follow_up_date: visit.follow_up_date || '',
     client_created_at: visit.client_created_at || visit.created_at
@@ -296,6 +300,7 @@ export function toServerPayload(input: FieldVisitInput): Record<string, unknown>
     location: input.location.trim(),
     requirements: input.requirements,
     requirement_other: input.requirements.includes('other') ? input.requirement_other.trim() : '',
+    ...(input.interest_level !== undefined ? { interest_level: input.interest_level } : {}),
     estimated_budget: input.estimated_budget.trim(),
     remarks: input.remarks.trim(),
     follow_up_date: input.follow_up_date || '',
