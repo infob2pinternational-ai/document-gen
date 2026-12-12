@@ -1,13 +1,11 @@
 // Turns on follow-up reminder notifications for the signed-in field staff
 // member: gets this phone's push token (installed app or browser), saves it
-// with register_my_push_device(), then asks the server for a test notification.
+// with register_my_push_device().
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { supabase } from './supabaseClient';
 import { getFCMToken, isFirebaseConfigured } from './fcm';
-import { authenticatedHeaders } from './apiAuth';
 
-const ENABLED_KEY = 'docgen_followup_reminders_on';
 
 export type ReminderSupport = 'native' | 'web' | 'unsupported';
 
@@ -25,17 +23,6 @@ export function needsHomeScreenOnIphone(): boolean {
   return ios && !standalone && !Capacitor.isNativePlatform();
 }
 
-/** Whether reminders were turned on in this browser/app for this person (and permission is still granted). */
-export function remindersOnHere(userId: string): boolean {
-  try {
-    if (localStorage.getItem(ENABLED_KEY) !== userId) return false;
-  } catch {
-    return false;
-  }
-  if (reminderSupport() === 'web') return Notification.permission === 'granted';
-  return true;
-}
-
 function nativeToken(): Promise<string> {
   return new Promise((resolve, reject) => {
     (async () => {
@@ -50,7 +37,7 @@ function nativeToken(): Promise<string> {
   });
 }
 
-/** Asks permission, registers this phone and sends a test notification. Throws a readable message on failure. */
+/** Register for scheduled reminders without sending a test push. */
 export async function enableFollowUpReminders(userId: string): Promise<void> {
   if (!supabase) throw new Error('Sign in to turn on reminders.');
   const support = reminderSupport();
@@ -73,15 +60,29 @@ export async function enableFollowUpReminders(userId: string): Promise<void> {
     platform = 'web';
   }
 
+  const { data } = await supabase.auth.getSession();
+  if (data.session?.user.id !== userId) throw new Error('Session changed');
   const { error } = await supabase.rpc('register_my_push_device', {
     p_token: token, p_platform: platform, p_label: navigator.userAgent.slice(0, 120)
   });
   if (error) throw new Error(`Could not save this phone for reminders: ${error.message}`);
-  try { localStorage.setItem(ENABLED_KEY, userId); } catch { /* reminders still work; the button just shows again */ }
+}
 
-  const response = await fetch('/api/followup-reminders?action=test', { method: 'POST', headers: await authenticatedHeaders() });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(`Phone saved, but the test notification failed: ${body.error || response.status}`);
+let pending: Promise<void> | undefined;
+let registeredUser = '';
+let prompted = false;
+
+export function autoRegisterReminders(userId: string): void {
+  const support = reminderSupport();
+  if (!userId || support === 'unsupported' || needsHomeScreenOnIphone() || !navigator.onLine) return;
+  if (support === 'web' && Notification.permission !== 'granted') {
+    registeredUser = '';
+    if (Notification.permission === 'denied' || prompted) return;
+    prompted = true;
   }
+  if (pending || registeredUser === userId) return;
+  pending = enableFollowUpReminders(userId)
+    .then(() => { registeredUser = userId; })
+    .catch(() => { /* Retry on focus or reconnection without blocking visits. */ })
+    .finally(() => { pending = undefined; });
 }
