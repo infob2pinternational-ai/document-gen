@@ -1,15 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import type { 
-  CrmQuotation, 
-  FollowUp, 
-  Lead, 
-  LeadActivity, 
-  Booking, 
-  Resource,
-  PaymentReceived,
-  Document
-} from '../types';
-import { leadService } from '../services/leadService';
+import type { CrmQuotation, FollowUp } from '../types';
+import { dashboardSnapshot } from '../services/dashboardSnapshot';
 import { officeService } from '../services/officeService';
 import { metricsService, getDateRangeBounds, isDateInBounds, type DateFilterType } from '../services/metricsService';
 import { financeService } from '../services/financeService';
@@ -34,7 +25,7 @@ import {
 interface OwnerDashboardProps {
   userRole?: string;
   userEmail?: string;
-  documents?: Document[];
+  companyId?: string;
   onNavigateTab: (tab: string) => void;
   onOpenLead?: (leadId: string) => void;
 }
@@ -42,7 +33,7 @@ interface OwnerDashboardProps {
 export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   userRole: _userRole = 'owner',
   userEmail = 'owner@b2p.com',
-  documents = [],
+  companyId,
   onNavigateTab,
   onOpenLead
 }) => {
@@ -52,16 +43,13 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   const [customEndDate, setCustomEndDate] = useState<string>('');
   const [activityFilter, setActivityFilter] = useState<'all' | 'lead' | 'quote' | 'followup' | 'booking' | 'payment'>('all');
 
-  // Core Data States
-  const [leads, setLeads] = useState<Lead[]>([]);
-  const [quotations, setQuotations] = useState<CrmQuotation[]>([]);
-  const [followUps, setFollowUps] = useState<FollowUp[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [resources, setResources] = useState<Resource[]>([]);
-  const [payments, setPayments] = useState<PaymentReceived[]>([]);
-  const [activities, setActivities] = useState<LeadActivity[]>([]);
-  const [financeMetrics, setFinanceMetrics] = useState<any>(null);
-  const [lastDataRefresh, setLastDataRefresh] = useState<string>('');
+  const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof dashboardSnapshot>>>();
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [revision, refreshAllData] = React.useReducer(n => n + 1, 0);
+  const { leads = [], quotations = [], followUps = [], bookings = [], resources = [],
+    payments = [], activities = [], documents = [], outstandingReceivables = 0,
+    updated: lastDataRefresh } = snapshot ?? {};
 
   // Modals for In-Cockpit Immediate Actions
   const [quotationModalOpen, setQuotationModalOpen] = useState(false);
@@ -69,47 +57,47 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   const [followUpModalOpen, setFollowUpModalOpen] = useState(false);
   const [viewingFollowUp, setViewingFollowUp] = useState<FollowUp | null>(null);
 
-  // Load live data across services
-  const refreshAllData = async () => {
-    const loadedLeads = leadService.getLeads();
-    const loadedQuotes = officeService.getQuotations();
-    const loadedFollowUps = officeService.getFollowUps('all');
-    const loadedBookings = officeService.getBookings();
-    const loadedResources = officeService.getResources();
-    const loadedPayments = financeService.getPaymentsReceived();
-
-    // Show what is already loaded right away; the finance totals fill in when they arrive.
-    setLeads(loadedLeads);
-    setQuotations(loadedQuotes);
-    setFollowUps(loadedFollowUps);
-    setBookings(loadedBookings);
-    setResources(loadedResources);
-    setPayments(loadedPayments);
-
-    // Aggregate lead activities
-    const allActs: LeadActivity[] = [];
-    loadedLeads.forEach(l => {
-      const acts = leadService.getLeadActivities(l.id);
-      allActs.push(...acts);
+  useEffect(() => {
+    if (!companyId) return;
+    let current = true;
+    setLoading(true);
+    dashboardSnapshot(companyId).then(data => {
+      if (!current) return;
+      setSnapshot(data);
+      setFailed(false);
+    }).catch(() => {
+      if (current) setFailed(true);
+    }).finally(() => {
+      if (current) setLoading(false);
     });
-    allActs.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    setActivities(allActs);
-    setFinanceMetrics(await financeService.getFinanceMetrics());
-    setLastDataRefresh(new Date().toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    }));
-  };
+    return () => { current = false; };
+  }, [companyId, revision]);
 
   useEffect(() => {
-    refreshAllData();
-    const unsubMetrics = metricsService.subscribe(refreshAllData);
-    const unsubFinance = financeService.subscribe(refreshAllData);
+    let timer: number;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refreshAllData, 350);
+    };
+    const unsubMetrics = metricsService.subscribe(schedule);
+    const unsubFinance = financeService.subscribe(schedule);
+    const visibleRefresh = () => { if (!document.hidden) schedule(); };
+    document.addEventListener('visibilitychange', visibleRefresh);
+    const interval = window.setInterval(visibleRefresh, 60000);
     return () => {
       unsubMetrics();
       unsubFinance();
+      document.removeEventListener('visibilitychange', visibleRefresh);
+      window.clearInterval(interval);
+      window.clearTimeout(timer);
     };
+  }, []);
+
+  // Today ISO Date string for live comparison
+  const [todayStr, setTodayStr] = useState(() => localDateKey());
+  useEffect(() => {
+    const timer = window.setInterval(() => setTodayStr(localDateKey()), 60000);
+    return () => window.clearInterval(timer);
   }, []);
 
   // Compute Active Date Bounds
@@ -119,14 +107,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
       startDate: customStartDate,
       endDate: customEndDate
     });
-  }, [dateFilter, customStartDate, customEndDate]);
-
-  // Today ISO Date string for live comparison
-  const [todayStr, setTodayStr] = useState(() => localDateKey());
-  useEffect(() => {
-    const timer = window.setInterval(() => setTodayStr(localDateKey()), 60000);
-    return () => window.clearInterval(timer);
-  }, []);
+  }, [dateFilter, customStartDate, customEndDate, todayStr]);
 
   // Filtered in-window records
   const leadsInWindow = useMemo(() => {
@@ -157,7 +138,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   const followUpsDueInWindow = followUpsInWindow.filter(f => f.status !== 'COMPLETED' && f.status !== 'CANCELLED').length;
 
   const docGenPendingApproval = useMemo(() => {
-    return documents.filter(d => d.status !== 'approved' && d.status !== 'rejected');
+    return documents.filter(d => d.status === 'pending_approval');
   }, [documents]);
   const docGenPendingApprovalValue = useMemo(() => {
     return docGenPendingApproval.reduce((sum, d) => sum + (Number(d.total) || 0), 0);
@@ -208,8 +189,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
     return paymentsInWindow.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   }, [paymentsInWindow]);
 
-  // Outstanding Receivables from Accounting Engine
-  const outstandingReceivables = financeMetrics?.totalReceivables ?? 0;
+
 
   // 7. Fleet Availability & Occupancy
   const activeBookedResourceIds = useMemo(() => {
@@ -251,8 +231,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   }, [resources, activeBookedResourceIds]);
 
   // Telecaller Performance Data (Dynamically derived from real application records)
-  const activeCompanyId = officeService.getActiveCompanyId() || undefined;
-  const telecallerMetrics = metricsService.getTelecallerMetrics(undefined, activeCompanyId);
+  const telecallerMetrics = metricsService.getTelecallerMetrics(undefined, companyId, { leads, followUps });
 
   // Lead Pipeline Funnel Breakdown
   const leadPipelineStages = useMemo(() => {
@@ -265,6 +244,9 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
       { key: 'waiting_owner_approval', label: 'Owner Review', count: 0, color: '#ef4444' },
       { key: 'quotation_sent', label: 'Quote Sent', count: 0, color: '#06b6d4' },
       { key: 'follow_up', label: 'Follow-up', count: 0, color: '#f97316' },
+      { key: 'owner_handover', label: 'Owner Handover', count: 0, color: '#6366f1' },
+      { key: 'future', label: 'Future', count: 0, color: '#64748b' },
+      { key: 'lost', label: 'Lost', count: 0, color: '#dc2626' },
       { key: 'confirmed', label: 'Confirmed (Won)', count: 0, color: '#10b981' }
     ];
 
@@ -303,7 +285,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
       if (isDateValid) {
         items.push({
           id: `act-${act.id}`,
-          time: new Date(act.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: new Date(act.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }),
           timestamp: new Date(act.created_at).getTime(),
           type: 'lead',
           title: act.action || 'Lead Updated',
@@ -319,7 +301,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
       if (isDateInBounds(q.created_at, dateBounds)) {
         items.push({
           id: `q-created-${q.id}`,
-          time: new Date(q.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: new Date(q.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }),
           timestamp: new Date(q.created_at).getTime(),
           type: 'quote',
           title: `Quotation ${q.quotation_number} Created`,
@@ -332,7 +314,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
       if (q.approved_at && isDateInBounds(q.approved_at, dateBounds)) {
         items.push({
           id: `q-app-${q.id}`,
-          time: new Date(q.approved_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: new Date(q.approved_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }),
           timestamp: new Date(q.approved_at).getTime(),
           type: 'quote',
           title: `Owner Approved ${q.quotation_number}`,
@@ -349,7 +331,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
       if (f.completed_at && isDateInBounds(f.completed_at, dateBounds)) {
         items.push({
           id: `fu-comp-${f.id}`,
-          time: new Date(f.completed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: new Date(f.completed_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }),
           timestamp: new Date(f.completed_at).getTime(),
           type: 'followup',
           title: 'Follow-up Completed',
@@ -365,7 +347,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
       if (isDateInBounds(b.created_at, dateBounds)) {
         items.push({
           id: `bkg-${b.id}`,
-          time: new Date(b.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: new Date(b.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }),
           timestamp: new Date(b.created_at).getTime(),
           type: 'booking',
           title: `Booking ${b.booking_number} Reserved`,
@@ -381,11 +363,11 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
       if (isDateInBounds(p.payment_date, dateBounds)) {
         items.push({
           id: `pmt-${p.id}`,
-          time: new Date(p.created_at || p.payment_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: new Date(p.created_at || p.payment_date).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }),
           timestamp: new Date(p.created_at || p.payment_date).getTime(),
           type: 'payment',
           title: `Payment Received: ₹ ${Number(p.amount || 0).toLocaleString('en-IN')}`,
-          desc: `${p.customer_name} via ${p.payment_mode.toUpperCase()} (Ref: ${p.reference_number || 'Direct'})`,
+          desc: `${p.customer_name} via ${(p.payment_mode || 'Payment').toUpperCase()} (Ref: ${p.reference_number || 'Direct'})`,
           author: p.created_by_email?.split('@')[0] || 'Accounts'
         });
       }
@@ -401,8 +383,13 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
 
   // Format INR Currency cleanly
   const formatINR = (val: number) => {
-    return `₹ ${Number(val || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+    return `₹ ${Number(val || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   };
+
+  if (!companyId) return <p>Select a company to view the dashboard.</p>;
+  if (!snapshot) return <div role="status">
+    {loading ? 'Loading dashboard…' : <>Could not load the dashboard. <button onClick={refreshAllData}>Retry</button></>}
+  </div>;
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -442,13 +429,14 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               border: '1px solid rgba(16, 185, 129, 0.25)'
             }}>
               <span className="status-dot status-dot-success" style={{ width: '6px', height: '6px' }} />
-              Live Operations
+              {failed ? 'Refresh failed' : loading ? 'Updating…' : 'Live Operations'}
             </span>
           </div>
           <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
             {lastDataRefresh && (
               <span style={{ color: 'var(--text-muted)' }}>
-                View refreshed {lastDataRefresh}
+                Last updated {lastDataRefresh} IST
+                {failed && <strong role="alert" style={{color:'#b91c1c'}}> · Showing previous figures</strong>}
               </span>
             )}
           </p>
@@ -457,6 +445,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
         {/* Date Filter Bar & Navigation Shortcuts */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
           
+          <button type="button" className="btn btn-secondary" disabled={loading} onClick={refreshAllData}>Refresh</button>
           {/* Quick Date Scope Pills */}
           <div style={{
             display: 'flex',
@@ -631,7 +620,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               {waitingApprovalCount}
             </div>
             <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-              Waiting Approval
+              Waiting Approval (all dates)
             </div>
           </div>
           <div style={{ fontSize: '0.6875rem', color: '#dc2626', display: 'flex', alignItems: 'center', gap: '0.2rem', marginTop: 'auto' }}>
@@ -667,7 +656,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
           </div>
         </div>
 
-        {/* KPI 5: Active Pipeline Value */}
+        {/* KPI 5: Proposal Value (all dates) */}
         <div 
           onClick={() => onNavigateTab('reports')}
           className="glass-panel glass-card-hoverable"
@@ -687,7 +676,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               {formatINR(activePipelineValue)}
             </div>
             <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-              Active Pipeline Value
+              Proposal Value (all dates)
             </div>
           </div>
           <div style={{ fontSize: '0.6875rem', color: '#7c3aed', display: 'flex', alignItems: 'center', gap: '0.2rem', marginTop: 'auto' }}>
@@ -700,14 +689,14 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
           onClick={() => onNavigateTab('sales-receivables')}
           className="glass-panel glass-card-hoverable"
           style={{ padding: '1rem', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
-          title="Click to view Sales & Receivables"
+          title="Invoice balance includes pending and rejected invoices under current Accounts rules. Click to view Sales & Receivables."
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'rgba(6, 182, 212, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0891b2' }}>
               <CreditCard size={17} />
             </div>
             <span style={{ fontSize: '0.6875rem', fontWeight: 700, color: '#dc2626' }}>
-              {formatINR(outstandingReceivables)} due
+              {formatINR(outstandingReceivables)} invoice balance
             </span>
           </div>
           <div>
@@ -1116,7 +1105,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
                 Lead Pipeline Funnel
               </h2>
               <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                Total Active Inquiries: {leads.length}
+                Total Inquiries: {leads.length}
               </span>
             </div>
             <button 
@@ -1140,7 +1129,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
                   {stage.label}
                 </span>
                 <div style={{ flex: 1, height: '8px', background: 'rgba(226, 232, 240, 0.7)', borderRadius: '9999px', overflow: 'hidden' }}>
-                  <div style={{ width: `${Math.max(4, stage.pct)}%`, height: '100%', background: stage.color, borderRadius: '9999px', transition: 'width 0.3s ease' }} />
+                  <div style={{ width: `${stage.count ? Math.max(4, stage.pct) : 0}%`, height: '100%', background: stage.color, borderRadius: '9999px', transition: 'width 0.3s ease' }} />
                 </div>
                 <span className="mono" style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-primary)', width: '35px', textAlign: 'right' }}>
                   {stage.count}

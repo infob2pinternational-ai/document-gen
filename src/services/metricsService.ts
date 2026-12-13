@@ -9,7 +9,7 @@ import type {
   LeadActivity 
 } from '../types';
 import { formatStaffDisplayName, isDummyStaffEmail, normalizeStaffEmail } from '../utils/staffUtils';
-import { getKolkataToday } from '../utils/dateUtils';
+import { getKolkataToday, getKolkataDateString, getKolkataWeekRange, getKolkataMonthRange } from '../utils/dateUtils';
 
 export type DateFilterType = 'today' | 'yesterday' | 'this_week' | 'this_month' | 'custom';
 
@@ -158,26 +158,9 @@ export function getDateRangeBounds(filter: DateFilter): { start: string; end: st
     return { start: yesterday, end: yesterday };
   }
 
-  if (filter.type === 'this_week') {
-    const now = new Date();
-    const day = now.getDay(); // 0 is Sun, 1 is Mon
-    const diffToMon = (day === 0 ? -6 : 1) - day;
-    const monday = new Date(now);
-    monday.setDate(now.getDate() + diffToMon);
-    
-    const sunday = new Date(monday);
-    sunday.setDate(monday.getDate() + 6);
-    
-    const start = monday.toISOString().split('T')[0];
-    const end = sunday.toISOString().split('T')[0];
-    return { start, end };
-  }
-
-  if (filter.type === 'this_month') {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
-    return { start, end };
+  if (filter.type === 'this_week' || filter.type === 'this_month') {
+    const range = filter.type === 'this_week' ? getKolkataWeekRange(today) : getKolkataMonthRange(today);
+    return { start: range.startDate, end: range.endDate };
   }
 
   if (filter.type === 'custom') {
@@ -192,8 +175,12 @@ export function getDateRangeBounds(filter: DateFilter): { start: string; end: st
 
 export function isDateInBounds(dateStr?: string | null, bounds?: { start: string; end: string }): boolean {
   if (!dateStr || !bounds) return false;
-  // If ISO datetime, take the YYYY-MM-DD portion
-  const dateOnly = dateStr.includes('T') ? dateStr.split('T')[0] : dateStr;
+  let dateOnly = dateStr;
+  if (dateStr.includes('T')) {
+    const instant = new Date(dateStr);
+    if (!Number.isFinite(instant.getTime())) return false;
+    dateOnly = getKolkataDateString(instant);
+  }
   return dateOnly >= bounds.start && dateOnly <= bounds.end;
 }
 
@@ -589,9 +576,9 @@ export const metricsService = {
   },
 
   // 8. TELECALLER MATRIX
-  getTelecallerMetrics(staffFilter?: string, companyId?: string): TelecallerMetricsRow[] {
-    const leads = filterByCompany(readStorage<Lead[]>(LEADS_KEY, []), companyId);
-    const followUps = filterByCompany(readStorage<FollowUp[]>(FOLLOW_UPS_KEY, []), companyId);
+  getTelecallerMetrics(staffFilter?: string, companyId?: string, snapshot?: { leads: Lead[]; followUps: FollowUp[] }): TelecallerMetricsRow[] {
+    const leads = filterByCompany(snapshot?.leads ?? readStorage<Lead[]>(LEADS_KEY, []), companyId);
+    const followUps = filterByCompany(snapshot?.followUps ?? readStorage<FollowUp[]>(FOLLOW_UPS_KEY, []), companyId);
     const today = getLocalTodayStr();
 
     const emailsSet = new Set<string>();

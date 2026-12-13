@@ -3000,9 +3000,9 @@ class FinanceService {
     };
   }
 
-  public async getSalesInvoices(companyId?: string): Promise<(Document & { paid_amount: number; balance_amount: number; payment_status: InvoicePaymentStatus })[]> {
-    const allDocs = await dbService.getDocumentsCached(companyId);
-    const payments = this.getPaymentsReceived(companyId);
+  public async getSalesInvoices(companyId?: string, snapshot?: { documents: Document[]; payments: PaymentReceived[] }): Promise<(Document & { paid_amount: number; balance_amount: number; payment_status: InvoicePaymentStatus })[]> {
+    const allDocs = snapshot?.documents ?? await dbService.getDocumentsCached(companyId);
+    const payments = snapshot?.payments ?? this.getPaymentsReceived(companyId);
     const todayStr = getTodayStr();
 
     // Authoritative Filter: Invoices only (Proformas and Quotations are non-accounting and excluded)

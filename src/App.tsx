@@ -1987,6 +1987,8 @@ function App() {
              {currentTab === 'dashboard' && (
               (simulatedRole === 'owner' || simulatedRole === 'admin' || simulatedRole === 'manager' || isItAdmin) ? (
                 <OwnerDashboard
+                  key={activeProfile?.id}
+                  companyId={activeProfile?.id}
                   userRole={simulatedRole}
                   userEmail={currentUserEmail}
                   onNavigateTab={setCurrentTab}
