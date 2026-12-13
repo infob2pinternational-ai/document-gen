@@ -7,8 +7,6 @@ let backend: Awaited<ReturnType<typeof createBackend>>;
 let n = 0;
 test.beforeEach(async ({ page }) => {
   backend = await createBackend();
-  const greeting = page.getByRole("button", { name: /Got it 🎉/ });
-  await page.addLocatorHandler(greeting, () => greeting.click());
   const backup = page.getByRole("button", { name: "Dismiss for today" });
   await page.addLocatorHandler(backup, () => backup.press('Enter'));
   await page.route(`${SUPABASE_URL}/**`, route => backend.handle(route));
@@ -204,3 +202,20 @@ test('office can review two contacts without changing the first visit', async ({
   await expect(panel(page)).toContainText('First manager');
   await expect(panel(page)).toContainText('Second manager');
 });
+
+for (const role of ['owner', 'admin', 'staffA'] as const) {
+  test(`My Day visibility for ${role}`, async ({ page }) => {
+    await signIn(page, EMAIL[role]);
+    await expect(page.getByRole('button', { name: 'Dashboard', exact: true })).toBeVisible();
+    const item = page.getByRole('button', { name: 'My Day', exact: true });
+    const popup = page.locator('.day-popup-card');
+    if (role === 'staffA') {
+      await expect(item).toBeVisible();
+      await expect(popup).toBeVisible();
+    } else {
+      await expect(page.getByRole('button', { name: 'Field Visits' })).toBeVisible();
+      await expect(item).toHaveCount(0);
+      await expect(popup).toHaveCount(0);
+    }
+  });
+}

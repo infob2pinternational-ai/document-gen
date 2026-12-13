@@ -193,6 +193,10 @@ function App() {
   const authRole: UserRole = isOwner ? 'owner' : isItAdmin ? 'admin' : 'telecaller';
   const simulatedRole: UserRole = import.meta.env.DEV && !isSupabaseConfigured() ? devSimulatedRole : authRole;
   const currentUserEmail = user?.email || `${simulatedRole}@b2p.com`;
+  const canUseMyDay = !isOwner && !isItAdmin && simulatedRole !== 'owner' && simulatedRole !== 'admin';
+  useEffect(() => {
+    if (!canUseMyDay && currentTab === 'my-day') setCurrentTab('dashboard');
+  }, [canUseMyDay, currentTab]);
   const hasFinanceAccess = simulatedRole === 'owner' || simulatedRole === 'admin' || simulatedRole === 'accounts' || isItAdmin || isOwner;
   const crmRefreshError = useCrmRefresh(user?.id, activeProfile?.id,
     isSupabaseConfigured() && !publicViewDocId);
@@ -1664,6 +1668,7 @@ function App() {
 
       {/* Navigation Sidebar */}
       <Sidebar
+        canUseMyDay={canUseMyDay}
         canUseEmail={canUseEmail}
         canReviewFieldVisits={canReviewFieldVisits}
         currentTab={currentTab}
@@ -2231,20 +2236,20 @@ function App() {
               />
             )}
 
-            {user && activeProfile && (
+            {canUseMyDay && user && activeProfile && (
               <DayStartPopup
                 userEmail={currentUserEmail}
-                isOwnerOrAdmin={isOwner || isItAdmin || simulatedRole === 'owner' || simulatedRole === 'admin'}
+                isOwnerOrAdmin={false}
                 companyId={activeProfile.id}
                 documents={documents}
                 onOpenMyDay={() => setCurrentTab('my-day')}
               />
             )}
 
-            {currentTab === 'my-day' && (
+            {canUseMyDay && currentTab === 'my-day' && (
               <MyDay
                 userEmail={currentUserEmail}
-                isOwnerOrAdmin={isOwner || isItAdmin || simulatedRole === 'owner' || simulatedRole === 'admin'}
+                isOwnerOrAdmin={false}
                 companyId={activeProfile?.id}
                 documents={documents}
                 setCurrentTab={setCurrentTab}

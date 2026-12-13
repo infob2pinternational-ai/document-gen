@@ -57,6 +57,7 @@ interface SidebarProps {
   onClose: () => void;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
+  canUseMyDay: boolean;
   userRole?: string;
   canUseEmail?: boolean;
   /** Owner, IT Admin, or a staff account on the field visit reviewer list (checked by the database). */
@@ -77,6 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onClose,
   isCollapsed = false,
   onToggleCollapse,
+  canUseMyDay,
   userRole = 'owner',
   canUseEmail = false,
   canReviewFieldVisits = false,
@@ -145,7 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       title: 'WORKSPACE',
       items: [
-        { id: 'my-day', label: 'My Day', icon: ListTodo },
+        ...(canUseMyDay ? [{ id: 'my-day', label: 'My Day', icon: ListTodo }] : []),
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'leads', label: 'Leads', icon: Target, badge: leadCount > 0 ? leadCount : undefined },
         { id: 'customers', label: 'Customers', icon: Users },
