@@ -190,11 +190,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   if (userRole === 'owner' || userRole === 'admin' || canReviewFieldVisits) {
     baseSections[0].items.push({ id: 'field-visits', label: 'Field Visits', icon: MapPin });
   }
-  if (userRole === 'owner' || userRole === 'admin') {
-    // Attendance: owner and IT Admin ("admin") only - never Field Sales or
-    // Office Telecalling, enforced the same way at the database level.
-    baseSections[0].items.push({ id: 'attendance', label: 'Attendance', icon: Clock });
-  }
 
   if (isFinanceRole) {
     baseSections.push({

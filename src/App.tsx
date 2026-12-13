@@ -3,7 +3,6 @@ import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useCrmRefresh } from './hooks/useCrmRefresh';
 import type { CompanyProfile, Document, Customer, Service, AppTheme } from './types';
 import { dbService, isSupabaseConfigured, supabase, SQL_SCHEMA } from './services/db';
-import { recordAttendanceLogin, recordAttendanceLogout } from './services/attendanceService';
 import { startBrowserWorker, stopBrowserWorker, getQueueStatusForCompany, type SyncQueueRow } from './services/sheetsSyncQueue';
 import { Sidebar } from './components/Sidebar';
 import { isAdditionalEmailUser } from '../shared/emailAccess.js';
@@ -22,7 +21,6 @@ import { whatsappService } from './services/whatsappService';
 import { Building, Menu, Moon, Sun, Download, Cloud, Search, Bell, CheckCircle, X, Zap, Coffee, Sparkles, MessageCircle } from 'lucide-react';
 
 // Pages load only when opened, so a reload downloads the first screen instead of the whole CRM.
-const Attendance = lazy(() => import('./components/Attendance').then(m => ({ default: m.Attendance })));
 const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
 const Documents = lazy(() => import('./components/Documents').then(m => ({ default: m.Documents })));
 const GoogleSyncDashboard = lazy(() => import('./components/GoogleSyncDashboard').then(m => ({ default: m.GoogleSyncDashboard })));
@@ -400,13 +398,6 @@ function App() {
       if (event === 'PASSWORD_RECOVERY') {
         setShowPasswordResetModal(true);
       }
-      // Attendance: only a real sign-in, never a token refresh or the
-      // initial session restored on page load/refresh. A no-op for
-      // anyone who isn't a Field Sales ("sales") account - see
-      // attendanceService.ts and the record_attendance_login RPC.
-      if (event === 'SIGNED_IN') {
-        void recordAttendanceLogin(supabase, session);
-      }
       if (session?.user) {
         localStorage.setItem('supabase_user', JSON.stringify(session.user));
         leadService.invalidateActivityContext();
@@ -436,9 +427,6 @@ function App() {
 
   const handleLogout = async () => {
     if (supabase) {
-      // Attendance: must run while the session is still valid, and must
-      // never block sign-out even if it fails - see attendanceService.ts.
-      await recordAttendanceLogout(supabase);
       await supabase.auth.signOut();
     }
     localStorage.removeItem('supabase_user');
@@ -2285,7 +2273,6 @@ function App() {
               />
             )}
 
-            {currentTab === 'attendance' && (isOwner || isItAdmin) && <Attendance />}
 
             {currentTab === 'reports' && (
               <Reports
