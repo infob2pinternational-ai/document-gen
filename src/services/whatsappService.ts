@@ -1,3 +1,4 @@
+import type { CallOutcome, InboxConversation } from '../utils/whatsappInbox';
 import { authenticatedHeaders } from './apiAuth';
 import type { 
   WhatsAppConversation, 
@@ -43,6 +44,39 @@ class WhatsAppService {
     if (c.phone && c.phone.includes('8589909034')) return false;
     if (c.last_message && c.last_message.includes('CRM FOLLOW-UPS COMPLETED')) return false;
     return true;
+  }
+
+  // Only the inbox needs call metadata. Never fall back to another session's
+  // cached chats when the live queue is unavailable.
+  async getEntryInbox(companyId?: string): Promise<InboxConversation[]> {
+    if (!isCloudActive() || !supabase) return this.getConversations(companyId);
+    const chats = new Map<string, InboxConversation>();
+    const size = 500;
+    for (let start = 0; ; start += size) {
+      const { data, error } = await supabase.from('whatsapp_entry_inbox').select('*')
+        .order('last_message_at', { ascending: false }).order('id').range(start, start + size - 1);
+      if (error || !data) throw new Error('Could not refresh the inbox.');
+      for (const chat of data) if (this.isCustomerConversation(chat)) chats.set(chat.id, chat);
+      if (data.length < size) return [...chats.values()];
+    }
+  }
+
+  async checkInboxEntry(id: string): Promise<InboxConversation | null> {
+    if (!isCloudActive() || !supabase) return null;
+    const { data, error } = await supabase.from('whatsapp_entry_inbox').select('*').eq('id', id).single();
+    if (error || !data) throw new Error('Could not check Daily Entry. Please try again.');
+    return data;
+  }
+
+  async recordCall(chat: InboxConversation, outcome: CallOutcome, callbackAt?: string) {
+    if (!isCloudActive() || !supabase) throw new Error('Connect to the CRM to record a call.');
+    const { error } = await supabase.rpc('record_whatsapp_call', {
+      p_conversation: chat.id, p_outcome: outcome, p_callback_at: callbackAt ?? null,
+      p_last_customer_at: chat.last_customer_at, p_previous_at: chat.call_at ?? null
+    });
+    if (error) throw new Error(error.code === 'PT409'
+      ? 'This chat changed. Check the latest update and try again.'
+      : 'Call status was not saved. Check your connection and try again.');
   }
 
   /**

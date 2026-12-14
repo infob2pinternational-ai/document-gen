@@ -1,6 +1,39 @@
 import type { WhatsAppConversation, WhatsAppMessage } from '../types';
 
-export type InboxFilter = 'open' | 'mine' | 'resolved' | 'all';
+export type InboxFilter = 'open' | 'mine' | 'resolved' | 'all' | 'pending';
+
+export const CALL_LABELS = {
+  busy: 'Busy', not_reachable: 'Not Reachable', no_answer: 'No Answer',
+  callback: 'Call Back Later', not_required: 'Not Required', restore: 'Undo'
+} as const;
+export type CallOutcome = keyof typeof CALL_LABELS;
+
+export interface InboxConversation extends WhatsAppConversation {
+  last_customer_at?: string | null;
+  pending_since?: string | null;
+  daily_entry_date?: string | null;
+  daily_entry_status?: string | null;
+  call_result?: CallOutcome | null;
+  call_actor?: string | null;
+  call_at?: string | null;
+  callback_at?: string | null;
+}
+
+export function pendingStaff(chat: InboxConversation) {
+  return (chat.assigned_staff_email || (chat.call_result && chat.call_actor) || '').toLowerCase();
+}
+
+export function pendingSummary(chat: InboxConversation, now = Date.now()) {
+  if (!chat.pending_since || chat.lead_id || chat.daily_entry_date) return null;
+  const overdue = now - Date.parse(chat.pending_since) >= WINDOW_MS;
+  const due = !!chat.callback_at && Date.parse(chat.callback_at) <= now;
+  const label = due ? 'Call back now' : chat.call_result ? CALL_LABELS[chat.call_result] : 'Entry Pending';
+  return { overdue, due, label };
+}
+
+export function callTime(iso: string) {
+  return new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
 
 /** Anything not marked resolved (including old rows with no status, and 'pending') counts as open. */
 export function isResolved(conv: Pick<WhatsAppConversation, 'status'>): boolean {
@@ -8,11 +41,12 @@ export function isResolved(conv: Pick<WhatsAppConversation, 'status'>): boolean 
 }
 
 export function conversationMatchesFilter(
-  conv: Pick<WhatsAppConversation, 'status' | 'assigned_staff_email'>,
+  conv: Pick<InboxConversation, 'status' | 'assigned_staff_email' | 'pending_since' | 'lead_id' | 'daily_entry_date'>,
   filter: InboxFilter,
   userEmail: string
 ): boolean {
   switch (filter) {
+    case 'pending': return !!conv.pending_since && !conv.lead_id && !conv.daily_entry_date;
     case 'open': return !isResolved(conv);
     case 'resolved': return isResolved(conv);
     case 'mine': return !isResolved(conv) && !!userEmail &&

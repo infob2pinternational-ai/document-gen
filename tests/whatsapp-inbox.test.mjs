@@ -118,3 +118,27 @@ test('Save as Lead notes are the customer\'s own recent messages, oldest first, 
   const many = Array.from({ length: 8 }, (_, i) => ({ sender_type: 'customer', text: `m${i}`, timestamp: `2026-11-29T10:0${i}:00Z` }));
   assert.equal(inbox.leadNotesFromChat(many), 'm3\nm4\nm5\nm6\nm7', 'only the last five');
 });
+
+test('entry pending is independent of read and resolve, and excludes completed or outbound chats', () => {
+  const chat = { pending_since: '2026-12-13T12:00:00Z', unread_count: 0, status: 'resolved' };
+  const matches = c => inbox.conversationMatchesFilter(c, 'pending', me);
+  assert.ok(matches(chat));
+  for (const call_result of ['busy', 'no_answer', 'not_reachable', 'callback']) {
+    assert.ok(matches({ ...chat, call_result }));
+  }
+  for (const patch of [{ pending_since: null }, { daily_entry_date: '2026-12-13' }, { lead_id: 'lead' }]) {
+    assert.equal(matches({ ...chat, ...patch }), false);
+    assert.equal(inbox.pendingSummary({ ...chat, ...patch }), null);
+  }
+});
+
+test('callbacks become due on time and pending age survives staff activity', () => {
+  const now = Date.parse('2026-12-14T12:00:00Z');
+  const chat = { pending_since: '2026-12-13T12:00:00Z', call_result: 'callback',
+    callback_at: new Date(now).toISOString(), call_actor: me, call_at: new Date(now - 1000).toISOString() };
+  assert.deepEqual(inbox.pendingSummary(chat, now - 1), { due: false, overdue: false, label: 'Call Back Later' });
+  assert.deepEqual(inbox.pendingSummary(chat, now), { due: true, overdue: true, label: 'Call back now' });
+  assert.equal(inbox.pendingStaff(chat), me.toLowerCase());
+  assert.equal(inbox.pendingStaff({ ...chat, assigned_staff_email: 'Other@example.com' }), 'other@example.com');
+  assert.equal(inbox.pendingStaff({ ...chat, call_result: null }), '');
+});

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import type { WhatsAppConversation, WhatsAppMessage, TelecallingStatus } from '../types';
+import type { WhatsAppMessage, TelecallingStatus } from '../types';
 import { TELECALLING_STATUSES } from '../types';
 import { whatsappService } from '../services/whatsappService';
 import { telecallingService } from '../services/telecallingService';
@@ -12,7 +12,8 @@ import { FollowUpModal } from './FollowUpModal';
 import { WhatsAppMedia } from './WhatsAppMedia';
 import { SaveAsLeadModal } from './SaveAsLeadModal';
 import { whatsappDrafts, type WhatsAppDraftScope } from '../services/whatsappDrafts';
-import { conversationMatchesFilter, isResolved, replyWindowClosed, assigneeOptions, staffLabel, dailyEntryPhone, dailyEntryFromChat, initials, avatarHue, listTimeLabel, dayLabel, sameDay, withoutMediaHint, type InboxFilter } from '../utils/whatsappInbox';
+import { conversationMatchesFilter, isResolved, replyWindowClosed, assigneeOptions, staffLabel, dailyEntryPhone, dailyEntryFromChat, initials, avatarHue, listTimeLabel, dayLabel, sameDay, withoutMediaHint, type InboxFilter, type InboxConversation, pendingSummary, pendingStaff, callTime } from '../utils/whatsappInbox';
+import { WhatsAppCallStatus } from './WhatsAppCallStatus';
 import './WhatsAppInbox.css';
 import {
   Search, Send, Clock, FileText, Eye, Phone, Check, CheckCheck, AlertCircle, ExternalLink, RotateCw, RotateCcw,
@@ -61,7 +62,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   initialConversationId,
   onOpenLead
 }) => {
-  const [conversations, setConversations] = useState<WhatsAppConversation[]>([]);
+  const [conversations, setConversations] = useState<InboxConversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(initialConversationId || null);
   const [messages, setMessages] = useState<WhatsAppMessage[]>([]);
   const [inputText, setInputText] = useState('');
@@ -85,8 +86,6 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const lastMessageIdRef = useRef<string | undefined>(undefined);
   const previousDraftIdentityRef = useRef(draftIdentity);
-  const currentCompanyRef = useRef(companyId);
-  currentCompanyRef.current = companyId;
   const historyRequestRef = useRef(0);
 
   useEffect(() => {
@@ -106,6 +105,9 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
     setInputText('');
     setMobileView('list');
     setStatusFeedback(null);
+    setDailyEntryForm(null);
+    setStaffFilter('*');
+    setInboxError(false);
     setDraftStorageError(false);
   }, [draftIdentity]);
 
@@ -158,12 +160,14 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const [listFilter, setListFilter] = useState<InboxFilter>('open');
   const [convSaving, setConvSaving] = useState(false);
-  // The contact's Daily Entry, if they already have one (looked up by phone when the chat opens).
-  const [dailyEntry, setDailyEntry] = useState<{ conversationId: string; date: string; status: string } | null>(null);
+  const [staffFilter, setStaffFilter] = useState('*');
+  const [inboxError, setInboxError] = useState(false);
+  const inboxRequest = useRef(0);
+  const inboxLoading = useRef(false);
   const [dailyEntrySaving, setDailyEntrySaving] = useState(false);
   // The same fields as the Daily Entry screen, prefilled from the chat.
   const [dailyEntryForm, setDailyEntryForm] = useState<{
-    companyName: string; contactPerson: string; phone: string; otherPhone: string; location: string; email: string;
+    conversationId: string; companyName: string; contactPerson: string; phone: string; otherPhone: string; location: string; email: string;
     callStatus: TelecallingStatus; feedback: string; services: string[]; other: string; error: string;
   } | null>(null);
 
@@ -193,44 +197,43 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
     }
   }, [initialConversationId]);
 
-  const refreshConversations = useCallback(async () => {
-    setIsRefreshing(true);
+  const refreshConversations = useCallback(async (background = false) => {
+    if (draftIdentityRef.current !== draftIdentity) return;
+    // Don't keep invalidating a slow request with every background poll.
+    if (background && inboxLoading.current) return;
+    inboxLoading.current = true;
+    const request = ++inboxRequest.current;
+    if (!background) setIsRefreshing(true);
     try {
-      const list = await whatsappService.getConversations(companyId);
-      if (currentCompanyRef.current !== companyId || draftIdentityRef.current !== draftIdentity) return;
-      // One WhatsApp number serves every company profile, so the inbox is the same in each profile.
-      // The database still limits the list to companies this account belongs to.
+      const list = await whatsappService.getEntryInbox(companyId);
+      if (request !== inboxRequest.current || draftIdentityRef.current !== draftIdentity) return;
       setConversations(list);
-      if (!activeConvId && !initialConversationId && list.length > 0 && !isMobile) {
+      setInboxError(false);
+      if (!activeConversationRef.current && !initialConversationId && list.length > 0 && !isMobile) {
         setActiveConvId(list[0].id);
       }
-    } catch (error) {
-      setStatusFeedback(error instanceof Error ? error.message : 'Unable to load conversations.');
+    } catch {
+      if (request === inboxRequest.current && draftIdentityRef.current === draftIdentity) setInboxError(true);
     } finally {
-      setIsRefreshing(false);
+      if (request === inboxRequest.current) {
+        inboxLoading.current = false;
+        setIsRefreshing(false);
+      }
     }
-  }, [activeConvId, companyId, initialConversationId, isMobile, draftIdentity]);
+  }, [companyId, initialConversationId, isMobile, draftIdentity]);
 
   useEffect(() => {
     refreshConversations();
   }, [refreshConversations]);
 
-  // Periodic background polling (every 5 seconds) to ensure inbound webhook messages appear live
+  // The same poll updates incoming messages, team call results and due reminders.
   useEffect(() => {
-    const timer = setInterval(async () => {
-      try {
-        const list = await whatsappService.getConversations(companyId);
-        if (currentCompanyRef.current !== companyId || draftIdentityRef.current !== draftIdentity) return;
-        setConversations(list);
-      } catch (error) {
-        setStatusFeedback(error instanceof Error ? error.message : 'Unable to refresh conversations.');
-      }
-      if (activeConvId) {
-        await loadHistory(activeConvId);
-      }
+    const timer = setInterval(() => {
+      void refreshConversations(true);
+      if (activeConvId) void loadHistory(activeConvId);
     }, 5000);
     return () => clearInterval(timer);
-  }, [activeConvId, companyId, loadHistory, draftIdentity]);
+  }, [activeConvId, loadHistory, refreshConversations]);
 
   useEffect(() => {
     if (activeConvId) {
@@ -388,33 +391,25 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   // Entries go to the company profile the user is working in, so they appear in that profile's Daily Entry
   // (one WhatsApp number serves every profile, so the chat's own company can be a different one).
   const dailyEntryCompany = companyId || activeConv?.company_id;
-  const activeConvIdForEntry = activeConv?.id;
-  const activePhoneForEntry = activeConv?.phone;
-  useEffect(() => {
-    setDailyEntry(null);
-    if (!activeConvIdForEntry || !activePhoneForEntry || !dailyEntryCompany) return;
-    let current = true;
-    telecallingService.checkDuplicateWarning(dailyEntryCompany, dailyEntryPhone(activePhoneForEntry)).then(found => {
-      if (current && found) setDailyEntry({ conversationId: activeConvIdForEntry, date: found.entry_date, status: found.call_status });
-    }).catch(() => {});
-    return () => { current = false; };
-  }, [activeConvIdForEntry, activePhoneForEntry, dailyEntryCompany]);
-  const activeDailyEntry = dailyEntry && dailyEntry.conversationId === activeConv?.id ? dailyEntry : null;
+  const activeDailyEntry = activeConv?.daily_entry_date
+    ? { date: activeConv.daily_entry_date, status: activeConv.daily_entry_status } : null;
 
   // Step 1: if the number is already in Daily Entry say so; otherwise open the Daily Entry form, prefilled from the chat.
   const addToDailyEntry = async () => {
     if (!activeConv || !dailyEntryCompany || dailyEntrySaving) return;
     setDailyEntrySaving(true);
     try {
-      const existing = await telecallingService.checkDuplicateWarning(dailyEntryCompany, dailyEntryPhone(activeConv.phone));
-      if (existing) {
-        setDailyEntry({ conversationId: activeConv.id, date: existing.entry_date, status: existing.call_status });
-        setStatusFeedback(`Already in Daily Entry (${existing.entry_date}, ${existing.call_status}). Qualify it as a lead from Daily Report.`);
+      const existing = await whatsappService.checkInboxEntry(activeConv.id);
+      if (activeConversationRef.current !== activeConv.id || draftIdentityRef.current !== draftIdentity) return;
+      if (existing?.daily_entry_date || existing?.lead_id) {
+        void refreshConversations();
+        setStatusFeedback(existing.lead_id ? 'Already linked to a lead.' : 'Already in Daily Entry. Qualify it as a lead from Daily Report.');
         setTimeout(() => setStatusFeedback(null), 6000);
         return;
       }
       const prefill = dailyEntryFromChat(activeConv, messages, { companyId: dailyEntryCompany, entryDate: getKolkataToday() });
       setDailyEntryForm({
+        conversationId: activeConv.id,
         companyName: prefill.company_name || '',
         contactPerson: prefill.contact_person || '',
         phone: prefill.phone || '',
@@ -437,7 +432,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
 
   // Step 2: save the entry. Same required fields as the Daily Entry screen.
   const saveDailyEntry = async () => {
-    if (!activeConv || !dailyEntryCompany || !dailyEntryForm || dailyEntrySaving) return;
+    if (!activeConv || !dailyEntryCompany || !dailyEntryForm || dailyEntryForm.conversationId !== activeConv.id || dailyEntrySaving) return;
     const form = dailyEntryForm;
     const fail = (error: string) => setDailyEntryForm(current => current && ({ ...current, error }));
     if (!form.companyName.trim()) return fail('Company / Business Name is required.');
@@ -446,6 +441,17 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
     setDailyEntrySaving(true);
     try {
       const conversationId = activeConv.id;
+      const existing = await whatsappService.checkInboxEntry(conversationId);
+      if (activeConversationRef.current !== conversationId || draftIdentityRef.current !== draftIdentity) return;
+      if (existing?.daily_entry_date || existing?.lead_id) {
+        void refreshConversations();
+        return fail('Already recorded by the team. Close this form to see the update.');
+      }
+      const original = dailyEntryPhone(activeConv.phone);
+      const changedPhone = original !== dailyEntryPhone(form.phone);
+      if (changedPhone && form.otherPhone.trim() && original !== dailyEntryPhone(form.otherPhone)) {
+        return fail('Keep the WhatsApp number in either phone field so this chat stays linked.');
+      }
       const base = dailyEntryFromChat(activeConv, messages, {
         companyId: dailyEntryCompany, entryDate: getKolkataToday(), userId, userEmail,
         services: form.services, otherService: form.other
@@ -455,14 +461,19 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
         company_name: form.companyName.trim(),
         contact_person: form.contactPerson.trim() || null,
         phone: form.phone.trim(),
-        other_phone: form.otherPhone.trim() || null,
+        other_phone: form.otherPhone.trim() || (changedPhone ? original : null),
         location: form.location.trim() || null,
         email: form.email.trim() || null,
         call_status: form.callStatus,
         feedback: form.feedback.trim()
       });
       if (result.success && result.entry) {
-        setDailyEntry({ conversationId, date: result.entry.entry_date, status: result.entry.call_status });
+        if (draftIdentityRef.current !== draftIdentity) return;
+        const saved = result.entry;
+        setConversations(prev => prev.map(c => c.id === conversationId ? {
+          ...c, pending_since: null, daily_entry_date: saved.entry_date, daily_entry_status: saved.call_status
+        } : c));
+        void refreshConversations();
         setDailyEntryForm(null);
         setStatusFeedback('Added to Daily Entry. When it is a real enquiry, use "Qualify as Lead" in Daily Report.');
       } else {
@@ -486,7 +497,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
     const ok = await whatsappService.updateConversation(activeConv.id, patch);
     setConvSaving(false);
     if (ok) {
-      setConversations(prev => prev.map(c => c.id === activeConv.id ? { ...c, ...patch } as WhatsAppConversation : c));
+      setConversations(prev => prev.map(c => c.id === activeConv.id ? { ...c, ...patch } as InboxConversation : c));
       setStatusFeedback(patch.status === 'resolved' ? 'Chat marked as resolved.'
         : patch.status === 'open' ? 'Chat reopened.'
         : patch.assigned_staff_email ? `Chat assigned to ${staffLabel(patch.assigned_staff_email)}.` : 'Chat unassigned.');
@@ -496,10 +507,20 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
     setTimeout(() => setStatusFeedback(null), 4000);
   };
 
+  const now = Date.now();
+  const pending = conversations.filter(c => conversationMatchesFilter(c, 'pending', userEmail));
+  const dueCount = pending.filter(c => pendingSummary(c, now)?.due).length;
+  const byStaff = new Map<string, number>();
+  for (const c of pending) {
+    const staff = pendingStaff(c);
+    byStaff.set(staff, (byStaff.get(staff) || 0) + 1);
+  }
+  const selectedStaff = byStaff.has(staffFilter) ? staffFilter : '*';
   const filterCounts: Record<InboxFilter, number> = {
     open: conversations.filter(c => conversationMatchesFilter(c, 'open', userEmail)).length,
     mine: conversations.filter(c => conversationMatchesFilter(c, 'mine', userEmail)).length,
     resolved: conversations.filter(c => conversationMatchesFilter(c, 'resolved', userEmail)).length,
+    pending: pending.length,
     all: conversations.length
   };
   const staffChoices = assigneeOptions(userEmail, conversations, messages);
@@ -516,12 +537,17 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
   });
 
   const filteredConversations = conversations.filter(c =>
-    conversationMatchesFilter(c, listFilter, userEmail) && (
+    conversationMatchesFilter(c, listFilter, userEmail) &&
+    (listFilter !== 'pending' || selectedStaff === '*' || pendingStaff(c) === selectedStaff) && (
     c.customer_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     (c.company_name && c.company_name.toLowerCase().includes(searchQuery.toLowerCase())) ||
     c.phone.includes(searchQuery) ||
-    c.last_message.toLowerCase().includes(searchQuery.toLowerCase()))
+    (c.last_message || '').toLowerCase().includes(searchQuery.toLowerCase()))
   );
+
+  if (listFilter === 'pending') {
+    filteredConversations.sort((a, b) => Number(pendingSummary(b, now)?.due) - Number(pendingSummary(a, now)?.due));
+  }
 
   const getGridTemplateColumns = () => {
     if (isMobile) return '1fr';
@@ -582,6 +608,22 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
         {(!isMobile || mobileView === 'list') && (
           <div className="wa-list">
             <div className="wa-list-head">
+              <button type="button" className="wa-pending-tab" aria-pressed={listFilter === 'pending'}
+                onClick={() => { setListFilter('pending'); setStaffFilter('*'); setSearchQuery(''); }}>
+                <ClipboardList size={16} /> Entry Pending
+                <span className="wa-pending-count">{inboxError ? '–' : isRefreshing && !conversations.length ? '…' : filterCounts.pending}</span>
+                {dueCount > 0 && <span className="wa-overdue">{dueCount} due</span>}
+              </button>
+              {inboxError && <span role="alert" className="wa-overdue">Inbox refresh failed. Counts may be out of date. Retrying…</span>}
+              {listFilter === 'pending' && pending.length > 0 && (
+                <select className="wa-select" aria-label="Pending by staff" value={selectedStaff}
+                  onChange={e => setStaffFilter(e.target.value)}>
+                  <option value="*">All staff ({pending.length})</option>
+                  {[...byStaff].sort().map(([email, count]) => (
+                    <option key={email} value={email}>{email ? staffLabel(email) : 'Unassigned'} ({count})</option>
+                  ))}
+                </select>
+              )}
               <div className="wa-search">
                 <Search size={15} />
                 <input
@@ -613,9 +655,10 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
               {filteredConversations.length === 0 ? (
                 <div className="wa-empty">
                   <span className="wa-empty-icon"><Inbox size={24} /></span>
-                  <strong>{searchQuery ? 'No matches' : listFilter === 'resolved' ? 'Nothing resolved yet' : listFilter === 'mine' ? 'All clear' : 'No conversations'}</strong>
+                  <strong>{inboxError ? 'Unable to refresh' : searchQuery ? 'No matches' : listFilter === 'pending' ? 'No pending entries' : listFilter === 'resolved' ? 'Nothing resolved yet' : listFilter === 'mine' ? 'All clear' : 'No conversations'}</strong>
                   <span>
-                    {searchQuery ? 'Try a different name, company or number.'
+                    {inboxError ? 'Please check your connection.' : searchQuery ? 'Try a different name, company or number.'
+                      : listFilter === 'pending' ? 'New customer chats without a Daily Entry or linked lead will appear here.'
                       : listFilter === 'mine' ? 'No open chats are assigned to you.'
                       : listFilter === 'resolved' ? 'No resolved chats.'
                       : 'No conversations found. Start one with New Chat.'}
@@ -623,6 +666,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                 </div>
               ) : (
                 filteredConversations.map(c => {
+                  const summary = pendingSummary(c);
                   const isSelected = c.id === activeConvId;
                   const unread = c.unread_count > 0;
                   const open = () => { setActiveConvId(c.id); if (isMobile) setMobileView('chat'); };
@@ -656,6 +700,15 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                           </p>
                           {unread && <span className="wa-unread" aria-label={`${c.unread_count} unread`}>{c.unread_count}</span>}
                         </div>
+                        {summary && (
+                          <div className="wa-row-call">
+                            <strong className={summary.due || summary.overdue ? 'wa-overdue' : ''}>
+                              {summary.label}{summary.overdue && ' · 24h+'}
+                            </strong>
+                            {c.callback_at && <span>{callTime(c.callback_at)}</span>}
+                            {c.call_result && c.call_at && <span>{staffLabel(c.call_actor)} · {callTime(c.call_at)}</span>}
+                          </div>
+                        )}
                         {(c.assigned_staff_email || isResolved(c)) && (
                           <div className="wa-tags">
                             {c.assigned_staff_email && (
@@ -770,6 +823,10 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                   <span>{isResolved(activeConv) ? 'Reopen' : 'Resolve'}</span>
                 </button>
               </div>
+
+              {!activeDailyEntry && !activeConv.lead_id && (
+                <WhatsAppCallStatus key={activeConv.id} chat={activeConv} refresh={refreshConversations} />
+              )}
 
               <div className="wa-feed-wrap">
                 <div
@@ -1009,7 +1066,7 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
         )}
       </div>
 
-      {dailyEntryForm && activeConv && (
+      {dailyEntryForm && activeConv && dailyEntryForm.conversationId === activeConv.id && (
         <div className="wa-modal-backdrop" onClick={event => { if (event.target === event.currentTarget && !dailyEntrySaving) setDailyEntryForm(null); }}>
           <div className="wa-modal wa-entry-modal" role="dialog" aria-modal="true" aria-labelledby="wa-daily-entry-title">
             <div className="wa-modal-head">
@@ -1046,6 +1103,9 @@ export const WhatsAppInbox: React.FC<WhatsAppInboxProps> = ({
                 </div>
               );
             })()}
+            {dailyEntryPhone(dailyEntryForm.phone) !== dailyEntryPhone(activeConv.phone) && (
+              <p className="wa-daily-latest">The WhatsApp number will be kept as the alternate number to link this chat.</p>
+            )}
             <fieldset className="wa-services">
               <legend>Services needed <span>(optional - tick what the customer needs)</span></legend>
               <div className="wa-services-grid">

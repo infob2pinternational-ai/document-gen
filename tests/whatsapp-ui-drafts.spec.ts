@@ -108,24 +108,43 @@ test('a WhatsApp contact can be added to Daily Entry once, without creating a le
  await page.route(url=>url.pathname.endsWith('/services/telecallingService.ts'),route=>route.fulfill({contentType:'application/javascript',body:`
   const entries=[];
   export const telecallingService={
-   async checkDuplicateWarning(companyId,phone){return entries.find(e=>e.phone===phone)||null;},
-   async createEntry(input){const entry={...input,id:'daily-1'};entries.push(entry);window.__dailyEntries=entries;return {success:true,entry};}
+   async createEntry(input){
+    const entry={...input,id:'daily-1'};entries.push(entry);window.__dailyEntries=entries;
+    // Mirror the live inbox view on the next poll of the local fixture.
+    const key='docgen_whatsapp_conversations';
+    const chats=JSON.parse(localStorage.getItem(key));
+    Object.assign(chats[0],{pending_since:null,daily_entry_date:entry.entry_date,daily_entry_status:entry.call_status});
+    localStorage.setItem(key,JSON.stringify(chats));
+    return {success:true,entry};
+   }
   };`}));
  await open(page);
+ await page.evaluate(()=>{
+   const key='docgen_whatsapp_conversations';
+   const chats=JSON.parse(localStorage.getItem(key)!);
+   chats[0].pending_since='2026-10-14T00:00:00Z';
+   localStorage.setItem(key,JSON.stringify(chats));
+ });
+ await page.getByRole('button',{name:'Refresh',exact:true}).click();
+ const pending=page.locator('.wa-pending-tab');
+ await expect(pending).toContainText('1');
+ await expect(page.getByRole('group',{name:'Quick call status'})).toBeVisible();
  const add=page.getByRole('button',{name:'Add to Daily Entry',exact:true}).first();
  await add.click();
  const dialog=page.getByRole('dialog',{name:/Add Draft fixture 1 to Daily Entry/});
  await expect(dialog).toBeVisible();
- await dialog.getByLabel('LED Wall Display Rental').check();
- await dialog.getByLabel('Other / Custom Requirement').check();
- await dialog.getByLabel('Describe the other service').fill('Stage lighting');
+ await dialog.getByLabel('LED Wall Rental').check();
+ await dialog.getByLabel('Custom').check();
+ await dialog.getByLabel('Describe the custom requirement').fill('Stage lighting');
  await dialog.getByRole('button',{name:'Add to Daily Entry',exact:true}).click();
  await expect(dialog).toHaveCount(0);
  await expect(page.getByText(/Added to Daily Entry/)).toBeVisible();
+ await expect(pending).toContainText('0');
+ await expect(page.getByRole('group',{name:'Quick call status'})).toHaveCount(0);
  await expect(page.getByText('In Daily Entry',{exact:true})).toBeVisible();
  const saved=await page.evaluate(()=>(window as any).__dailyEntries);
  expect(saved).toHaveLength(1);
- expect(saved[0]).toMatchObject({phone:'0000000000',company_name:'Draft fixture 1',call_status:'Not Called Yet',created_by_email:'synthetic@example.invalid',
+ expect(saved[0]).toMatchObject({phone:'0000000000',company_name:'Draft fixture 1',call_status:'Interested / Details Shared',created_by_email:'synthetic@example.invalid',
   requirements:['led_wall_display_rental','other'],requirement_other:'Stage lighting'});
  await page.getByRole('button',{name:'Open conversation with Draft fixture 2',exact:true}).click();
  await page.getByRole('button',{name:'Open conversation with Draft fixture 1',exact:true}).click();
