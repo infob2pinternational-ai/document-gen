@@ -30,7 +30,7 @@ export async function createBackend() {
   await asAdmin(db);
   await db.exec(HANDOFF_MIGRATION);     // field visit approval hands off to Daily Calling, not a lead
   await db.exec(CATALOG_MIGRATION);     // B2P's real services, not the placeholder catalogue
-  for (const name of ["20261212000001_field_visit_interest", "20261212000002_field_business_matching"]) {
+  for (const name of ["20261212000001_field_visit_interest", "20261212000002_field_business_matching", "20261214000002_field_visit_edits"]) {
     await db.exec(readFileSync(new URL("../../database/migrations/" + name + ".sql", import.meta.url), "utf8"));
   }
   const backend = {

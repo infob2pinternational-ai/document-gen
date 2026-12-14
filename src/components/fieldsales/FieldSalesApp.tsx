@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../services/supabaseClient';
 import {
   VISIT_KIND, FieldVisitStore, createSupabaseFieldSalesApi, emptyVisit, inputFromVisit, validateVisit, toFieldSalesError,
-  fieldSalesAccessCache, REQUIREMENT_OPTIONS, STATUS_LABEL
+  fieldSalesAccessCache, REQUIREMENT_OPTIONS, STATUS_LABEL, canEditVisit, requirementLabel
 } from '../../services/fieldVisitService';
 import type {
   BusinessMatch, FieldErrors, FieldSalesApi, FieldSalesCompany, FieldVisit, FieldVisitEvent, FieldVisitInput, FieldVisitStatus, LocalVisit, RequirementKey
@@ -131,11 +131,20 @@ export const FieldSalesApp: React.FC<FieldSalesAppProps> = ({ userId, userEmail,
     setView({ name: 'form', input, correctionOf: correction_of_status, reviewNote: sync_error });
   };
 
+  const editable = (visit: FieldVisit) => canEditVisit(visit, userId, role)
+    && companies.some(company => company.id === visit.company_id) && !localIds.has(visit.id);
+  const openEdit = (visit: FieldVisit) => {
+    if (!editable(visit)) return;
+    window.scrollTo(0, 0);
+    setView({ name: 'form', input: inputFromVisit(visit), correctionOf: visit.status, reviewNote: visit.review_note || '' });
+  };
+
   if (view.name === 'form') {
     return (
       <VisitForm api={api}
         key={view.input.id}
         initial={view.input}
+        savedVisit={serverVisits.find(visit => visit.id === view.input.id)}
         companies={companies}
         correctionOf={view.correctionOf}
         topNote={view.reviewNote}
@@ -144,6 +153,7 @@ export const FieldSalesApp: React.FC<FieldSalesAppProps> = ({ userId, userEmail,
         onDiscard={() => { store.discard(view.input.id); setView({ name: 'home' }); setNotice({ kind: 'ok', text: 'Draft deleted.' }); }}
         onSaveDraft={input => { store.saveDraft(input, view.correctionOf); setView({ name: 'home' }); setNotice({ kind: 'ok', text: 'Draft saved on this phone.' }); }}
         onSubmit={async input => {
+          if (view.correctionOf) setFilter('all');
           store.queueForSubmit(input, view.correctionOf);          // on the phone first
           setView({ name: 'home' });
           setNotice({ kind: 'warn', text: 'Visit saved. Sending…' });
@@ -162,7 +172,7 @@ export const FieldSalesApp: React.FC<FieldSalesAppProps> = ({ userId, userEmail,
           api={api}
           companyName={companies.find(c => c.id === visit.company_id)?.name || ''}
           onBack={() => setView({ name: 'home' })}
-          onCorrect={() => setView({ name: 'form', input: inputFromVisit(visit), correctionOf: visit.status, reviewNote: visit.review_note || '' })}
+          onCorrect={editable(visit) ? () => openEdit(visit) : undefined}
         />
       );
     }
@@ -239,15 +249,21 @@ export const FieldSalesApp: React.FC<FieldSalesAppProps> = ({ userId, userEmail,
         <div className="fs-section-title">{filter === 'all' || filter === 'local' ? 'Recent activity' : STATUS_LABEL[filter as FieldVisitStatus] || 'Visits'}</div>
         <div className="fs-card">
           {filter !== 'local' && shownServer.map(visit => (
-            <button type="button" key={visit.id} className="fs-row" onClick={() => setView({ name: 'detail', visitId: visit.id })}>
-              <div className="fs-row-main">
-                <div className="fs-row-title">{visit.business_name}</div>
-                <div className="fs-row-sub">{[visit.phone, formatDate(visit.created_at)].filter(Boolean).join(' · ')}</div>
-                {visit.status === 'needs_correction' && <div className="fs-row-note">Office note: {visit.review_note}. Tap to correct.</div>}
-                {visit.status === 'rejected' && visit.review_note && <div className="fs-row-note">Reason: {visit.review_note}</div>}
-              </div>
-              <span className={`fs-pill ${visit.status}`}>{STATUS_LABEL[visit.status]}</span>
-            </button>
+            <div className="fs-visit-row" key={visit.id}>
+              <button type="button" className="fs-row" onClick={() => setView({ name: 'detail', visitId: visit.id })}>
+                <div className="fs-row-main">
+                  <div id={`visit-${visit.id}`} className="fs-row-title">{visit.business_name}</div>
+                  <div className="fs-row-sub">{[visit.phone, formatDate(visit.created_at)].filter(Boolean).join(' · ')}</div>
+                  {visit.status === 'needs_correction' && <div className="fs-row-note">Office note: {visit.review_note}. Tap to correct.</div>}
+                  {visit.status === 'rejected' && visit.review_note && <div className="fs-row-note">Reason: {visit.review_note}</div>}
+                </div>
+                <span className={`fs-pill ${visit.status}`}>{STATUS_LABEL[visit.status]}</span>
+              </button>
+              {editable(visit) && (
+                <button type="button" className="btn-secondary fs-btn fs-btn-small" aria-describedby={`visit-${visit.id}`}
+                  onClick={() => openEdit(visit)}>Edit</button>
+              )}
+            </div>
           ))}
           {(filter === 'local' ? shownLocal.length === 0 : shownServer.length === 0) && (
             <div className="fs-empty">
@@ -265,6 +281,7 @@ export const FieldSalesApp: React.FC<FieldSalesAppProps> = ({ userId, userEmail,
 interface VisitFormProps {
   api: FieldSalesApi;
   initial: FieldVisitInput;
+  savedVisit?: FieldVisit;
   companies: FieldSalesCompany[];
   correctionOf: FieldVisitStatus | null;
   topNote: string;
@@ -275,7 +292,7 @@ interface VisitFormProps {
   onSubmit: (input: FieldVisitInput) => Promise<void>;
 }
 
-const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correctionOf, topNote, existsLocally, onCancel, onDiscard, onSaveDraft, onSubmit }) => {
+const VisitForm: React.FC<VisitFormProps> = ({ api, initial, savedVisit, companies, correctionOf, topNote, existsLocally, onCancel, onDiscard, onSaveDraft, onSubmit }) => {
   const [input, setInput] = useState<FieldVisitInput>(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
@@ -288,11 +305,17 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
   const [matches, setMatches] = useState<BusinessMatch[]>([]);
   const [checking, setChecking] = useState('');
   const { company_id, business_name, location, phone } = input;
+  const unchangedBusiness = savedVisit && company_id === savedVisit.company_id
+    && business_name === savedVisit.business_name && location === (savedVisit.location || '') && phone === savedVisit.phone;
+  const requireInterest = !correctionOf || Boolean(savedVisit?.interest_level || initial.interest_level);
+  const options = [...REQUIREMENT_OPTIONS, ...initial.requirements
+    .filter(key => !REQUIREMENT_OPTIONS.some(option => option.value === key))
+    .map(value => ({ value, label: requirementLabel(value) }))];
   useEffect(() => {
     let active = true;
     setMatches([]);
     setChecking('');
-    if (!company_id || (business_name.trim().length < 2 && phone.replace(/\D/g, '').length < 10)) return;
+    if (unchangedBusiness || !company_id || (business_name.trim().length < 2 && phone.replace(/\D/g, '').length < 10)) return;
     setChecking('Checking for existing businesses…');
     const check = async () => {
       try {
@@ -308,7 +331,7 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
     const timer = setTimeout(check, 450);
     window.addEventListener('online', check);
     return () => { active = false; clearTimeout(timer); window.removeEventListener('online', check); };
-  }, [api, company_id, business_name, location, phone]);
+  }, [api, company_id, business_name, location, phone, unchangedBusiness]);
   const choose = (kind: FieldVisitInput['visit_kind'], key?: string) => {
     setInput(prev => ({ ...prev, visit_kind: kind, business_key: key }));
     setFailure('');
@@ -328,7 +351,7 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
     if (busyRef.current) return;
     const found = validateVisit(input, mode);
     if (staleCompany && mode === 'submit') found.company_id = 'Choose your current company before submitting.';
-    if (mode === 'submit' && !input.interest_level) found.interest_level = 'Choose Hot, Warm or Cold before submitting.';
+    if (mode === 'submit' && requireInterest && !input.interest_level) found.interest_level = 'Choose Hot, Warm or Cold before submitting.';
     if (mode === 'submit' && input.visit_kind === 'contact' && !input.contact_person.trim()) found.contact_person = 'Enter the new contact person.';
     if (mode === 'submit' && matches.length && (!input.visit_kind ||
       (['contact','revisit'].includes(input.visit_kind) && !matches.some(m => m.key === input.business_key)))) {
@@ -364,16 +387,19 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
   return (
     <div className="fs-shell" data-testid="field-visit-form">
       <header className="fs-header">
-        <h1>{correctionOf === 'needs_correction' ? 'Correct visit' : existsLocally ? 'Edit visit' : 'New visit'}</h1>
+        <h1>{correctionOf === 'needs_correction' ? 'Correct visit' : correctionOf || existsLocally ? 'Edit visit' : 'New visit'}</h1>
         <button type="button" className="btn-secondary fs-btn fs-btn-small" onClick={cancel}>Back</button>
       </header>
       <form className="fs-body" noValidate onSubmit={event => { event.preventDefault(); void run('submit'); }}>
+        {correctionOf === 'approved' && (
+          <div className="fs-banner warn" role="status">Saving changes returns this visit to Pending review.</div>
+        )}
         {topNote && <div className="fs-banner warn" role="status">{correctionOf === 'needs_correction' ? `Office note: ${topNote}` : topNote}</div>}
 
         {(companies.length !== 1 || staleCompany) && (
           <div className="fs-field">
             <label htmlFor="fs-company_id">Company</label>
-            <select {...field('company_id')} value={staleCompany ? '' : input.company_id} onChange={e => set('company_id', e.target.value)} disabled={Boolean(correctionOf) && !staleCompany}>
+            <select {...field('company_id')} value={staleCompany ? '' : input.company_id} onChange={e => set('company_id', e.target.value)} disabled={Boolean(correctionOf)}>
               <option value="">{companies.length === 0 ? 'No company available yet (saved as draft only)' : 'Choose a company'}</option>
               {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
             </select>
@@ -436,7 +462,7 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
         <div className="fs-field">
           <span className="fs-label" id="fs-requirements-label">What do they need?</span>
           <div className="fs-checkbox-grid" role="group" aria-labelledby="fs-requirements-label">
-            {REQUIREMENT_OPTIONS.map(option => (
+            {options.map(option => (
               <label key={option.value} className="fs-checkbox-item">
                 <input type="checkbox" checked={input.requirements.includes(option.value)} onChange={() => toggleRequirement(option.value)} />
                 <span>{option.label}</span>
@@ -453,12 +479,12 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
         )}
 
         <div className="fs-field">
-          <div className="fs-label" id="fs-interest-title">Customer interest level (required)</div>
-          <div className="fs-interest" role="radiogroup" aria-labelledby="fs-interest-title" aria-required="true"
+          <div className="fs-label" id="fs-interest-title">Customer interest level {requireInterest ? '(required)' : '(previously unrated)'}</div>
+          <div className="fs-interest" role="radiogroup" aria-labelledby="fs-interest-title" aria-required={requireInterest}
             aria-describedby={errors.interest_level ? 'fs-interest-error' : undefined}>
             {(['Hot', 'Warm', 'Cold'] as const).map(level => (
               <label key={level} data-level={level}>
-                <input type="radio" name="interest_level" value={level} required
+                <input type="radio" name="interest_level" value={level} required={requireInterest}
                   id={level === 'Hot' ? 'fs-interest_level' : undefined}
                   checked={input.interest_level === level} onChange={() => set('interest_level', level)} />
                 <span>{level}</span>
@@ -484,13 +510,18 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
         </div>
 
         {failure && <div className="fs-banner error" role="alert">{failure}</div>}
+        {existsLocally && correctionOf && (
+          <button type="button" className="fs-link" onClick={() => {
+            if (window.confirm('Discard these local changes? The saved visit will remain unchanged.')) onDiscard();
+          }}>Discard local changes</button>
+        )}
         {existsLocally && !correctionOf && (
           <button type="button" className="fs-link" onClick={() => { if (window.confirm('Delete this visit from this phone? It has not been sent to the office.')) onDiscard(); }}>Delete this draft</button>
         )}
 
         <div className="fs-actions">
           <button type="button" className="btn-secondary fs-btn" disabled={busy} onClick={() => run('draft')}>Save draft</button>
-          <button type="submit" className="btn-primary fs-btn" disabled={busy}>{busy ? 'Saving…' : correctionOf === 'needs_correction' ? 'Resubmit' : 'Submit visit'}</button>
+          <button type="submit" className="btn-primary fs-btn" disabled={busy}>{busy ? 'Saving…' : correctionOf === 'needs_correction' ? 'Resubmit' : correctionOf ? 'Save changes' : 'Submit visit'}</button>
         </div>
       </form>
     </div>
@@ -499,7 +530,7 @@ const VisitForm: React.FC<VisitFormProps> = ({ api, initial, companies, correcti
 
 // ─── One submitted visit ───────────────────────────────────────────────────
 
-const VisitDetail: React.FC<{ visit: FieldVisit; api: FieldSalesApi; companyName: string; onBack: () => void; onCorrect: () => void }> = ({ visit, api, companyName, onBack, onCorrect }) => {
+const VisitDetail: React.FC<{ visit: FieldVisit; api: FieldSalesApi; companyName: string; onBack: () => void; onCorrect?: () => void }> = ({ visit, api, companyName, onBack, onCorrect }) => {
   const [events, setEvents] = useState<FieldVisitEvent[] | null>(null);
   const [historyError, setHistoryError] = useState('');
   useEffect(() => {
@@ -514,6 +545,9 @@ const VisitDetail: React.FC<{ visit: FieldVisit; api: FieldSalesApi; companyName
     <div className="fs-shell" data-testid="field-visit-detail">
       <header className="fs-header">
         <h1>Visit</h1>
+        {onCorrect && visit.status !== 'needs_correction' && (
+          <button type="button" className="btn-primary fs-btn fs-btn-small" onClick={onCorrect}>Edit visit</button>
+        )}
         <button type="button" className="btn-secondary fs-btn fs-btn-small" onClick={onBack}>Back</button>
       </header>
       <main className="fs-body fs-detail">
@@ -521,7 +555,7 @@ const VisitDetail: React.FC<{ visit: FieldVisit; api: FieldSalesApi; companyName
           <h2 style={{ margin: 0, fontSize: '1.2rem', overflowWrap: 'anywhere' }}>{visit.business_name}</h2>
           <span className={`fs-pill ${visit.status}`}>{STATUS_LABEL[visit.status]}</span>
         </div>
-        {visit.status === 'needs_correction' && (
+        {onCorrect && visit.status === 'needs_correction' && (
           <div className="fs-banner warn" role="status">
             <span>Office note: {visit.review_note}</span>
             <button type="button" className="btn-primary fs-btn fs-btn-small" onClick={onCorrect}>Correct and resubmit</button>

@@ -98,7 +98,10 @@
   cursor: pointer;
   font: inherit;
 }
-.fs-row:last-child { border-bottom: none; }
+.fs-visit-row { display: flex; align-items: center; padding-right: 0.75rem; border-bottom: 1px solid var(--border-color); }
+.fs-visit-row > .fs-row { min-width: 0; flex: 1; border-bottom: none; flex-wrap: wrap; gap: 0.4rem; }
+.fs-visit-row .fs-row-main { flex: 1 1 10rem; }
+.fs-visit-row:last-child, .fs-row:last-child { border-bottom: none; }
 .fs-row-main { min-width: 0; flex: 1; }
 .fs-row-title { font-weight: 600; overflow-wrap: anywhere; }
 .fs-row-sub { font-size: 0.8rem; color: var(--text-secondary); overflow-wrap: anywhere; margin-top: 0.15rem; }

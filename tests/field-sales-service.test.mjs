@@ -445,3 +445,53 @@ test('before the database migration is applied the app keeps visits on the phone
     await assert.rejects(api.companies(), error => error.transient === true && error.code === 'not_installed');
   } finally { await db.close(); }
 });
+
+test('only the field salesperson can edit, and retries never reopen an approval', async () => {
+  const db = await setup();
+  try {
+    await asAdmin(db);
+    for (const file of ['20261112000001_field_visit_daily_calling_handoff', '20261112000002_field_visit_service_catalog_update',
+      '20261212000001_field_visit_interest', '20261212000002_field_business_matching', '20261214000002_field_visit_edits']) {
+      await db.exec(readFileSync(new URL('../database/migrations/' + file + '.sql', import.meta.url), 'utf8'));
+    }
+    const apiFor = uid => createSupabaseFieldSalesApi(fakeSupabase(db, () => uid));
+    const sales = apiFor(U.salesA), office = apiFor(U.owner);
+    const input = filled({ phone: '9123400001', interest_level: 'Hot' });
+    const { visit } = await sales.saveVisit(toServerPayload(input));
+    const pending = inputFromVisit(visit);
+    assert.equal(service.canEditVisit(visit, U.salesA, 'sales'), true);
+    assert.equal(service.canEditVisit(visit, U.salesA2, 'sales'), false);
+    assert.equal(service.canEditVisit(visit, U.salesA, 'staff'), false);
+    for (const status of ['rejected', 'converted']) {
+      assert.equal(service.canEditVisit({ ...visit, status }, U.salesA, 'sales'), false);
+    }
+    const { visit: approved } = await office.review(visit.id, 'approve', 'Reviewed');
+    assert.equal(service.canEditVisit(approved, U.salesA, 'sales'), true);
+    const edit = { ...inputFromVisit(approved), remarks: 'Updated notes' };
+    const payload = toServerPayload(edit);
+    const original = toServerPayload(inputFromVisit(approved));
+    assert.equal((await sales.saveVisit(original)).visit.status, 'approved');
+    assert.equal((await sales.saveVisit(toServerPayload(input))).result, 'locked');
+    await assert.rejects(sales.saveVisit({ ...toServerPayload(pending), remarks: 'Stale' }), /changed/);
+    for (const uid of [U.salesA2, U.salesB, U.owner, U.staffA]) {
+      await assert.rejects(apiFor(uid).saveVisit({ ...payload, salesperson_id: uid }), /denied/);
+    }
+    await assert.rejects(sales.saveVisit({ ...payload, id: crypto.randomUUID() }), /denied/);
+    await assert.rejects(sales.saveVisit({ ...payload, company_id: B }), /moved/);
+    const corrected = await sales.saveVisit({ ...payload, status: 'approved', salesperson_id: U.salesA2 });
+    assert.equal(corrected.visit.id, visit.id);
+    assert.equal(corrected.visit.salesperson_id, U.salesA);
+    assert.equal(corrected.visit.status, 'submitted');
+    assert.equal(corrected.visit.reviewed_by, null);
+    assert.equal(corrected.visit.reviewed_at, null);
+    assert.equal(corrected.visit.review_note, null);
+    assert.equal((await sales.saveVisit(payload)).result, 'unchanged');
+    await office.review(visit.id, 'approve');
+    assert.equal((await sales.saveVisit(payload)).visit.status, 'approved');
+    assert.equal(await count(db, 'field_visits'), 1);
+    assert.equal(await count(db, 'telecalling_entries', 'field_visit_id is not null'), 1);
+    assert.deepEqual((await sales.listEvents(visit.id)).map(e => e.action), ['submitted', 'approved', 'resubmitted', 'approved']);
+    await db.query('UPDATE field_sales_members SET active=false WHERE user_id=$1', [U.salesA]);
+    await assert.rejects(sales.saveVisit(payload), /denied/);
+  } finally { await db.close(); }
+});

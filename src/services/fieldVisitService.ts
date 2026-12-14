@@ -97,6 +97,8 @@ export type BusinessActivity = {
 };
 
 export interface FieldVisitInput {
+  /** Original server version. Kept separately from the local outbox timestamp. */
+  expected_updated_at?: string;
   business_key?: string;
   visit_kind?: keyof typeof VISIT_KIND;
   id: string;
@@ -200,7 +202,7 @@ export interface LocalVisit extends FieldVisitInput {
   /** Goes up by one on every local save; used to notice an edit made while the visit was being sent. */
   revision: number;
   updated_at: string;
-  /** Set when this is a correction of a visit the office sent back. */
+  /** Original review state of a visit being edited. */
   correction_of_status: FieldVisitStatus | null;
 }
 
@@ -288,9 +290,15 @@ export function emptyVisit(companyId = ''): FieldVisitInput {
   };
 }
 
-/** A server visit turned back into form values, for correcting a visit the office returned. */
+export function canEditVisit(visit: FieldVisit, userId: string, role: string): boolean {
+  return role === 'sales' && Boolean(userId) && visit.salesperson_id === userId
+    && (visit.status === 'submitted' || visit.status === 'approved' || visit.status === 'needs_correction');
+}
+
+/** Pre-fill a correction from the saved visit without generating a new ID. */
 export function inputFromVisit(visit: FieldVisit): FieldVisitInput {
   return {
+    expected_updated_at: visit.updated_at,
     id: visit.id, company_id: visit.company_id, business_name: visit.business_name || '', phone: visit.phone || '',
     contact_person: visit.contact_person || '', location: visit.location || '',
     requirements: [...(visit.requirements || [])], requirement_other: visit.requirement_other || '',
@@ -306,6 +314,7 @@ export function inputFromVisit(visit: FieldVisit): FieldVisitInput {
 export function toServerPayload(input: FieldVisitInput): Record<string, unknown> {
   return {
     id: input.id,
+    ...(input.expected_updated_at ? { expected_updated_at: input.expected_updated_at } : {}),
     company_id: input.company_id,
     ...(input.visit_kind ? { visit_kind: input.visit_kind, business_key: input.business_key } : {}),
     business_name: input.business_name.trim(),
@@ -572,6 +581,9 @@ export class FieldVisitStore {
       const sentVersion = item.revision;
       try {
         const response = await this.api.saveVisit(toServerPayload(item));
+        if (item.correction_of_status && (response?.visit?.id !== item.id || response.result === 'locked')) {
+          throw new FieldSalesError('This visit is no longer editable. Your changes were not sent.', false);
+        }
         const current = this.getLocalById(item.id);
         // Remove only if it was not edited while in flight; an edit stays queued and goes out next.
         if (current && current.revision === sentVersion) {

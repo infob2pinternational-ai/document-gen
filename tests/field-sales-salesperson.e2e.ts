@@ -272,3 +272,45 @@ test('a different phone still offers a new contact and revisit for the same busi
   expect(await backend.sql('select count(distinct business_key)::int businesses, count(distinct phone)::int phones,count(*)::int visits from field_visits'))
     .toEqual([{ businesses: 1, phones: 2, visits: 3 }]);
 });
+
+test('Edit on a pending or approved visit updates the same record and returns it for review', async ({ page }) => {
+  const { visit } = await backend.rpcAs(U.salesA, 'save_field_visit', { p_visit: {
+    id: crypto.randomUUID(), company_id: A, business_name: 'Market Square', phone: '9000088888',
+    requirements: ['website', 'other'], requirement_other: 'Custom display', contact_person: 'Ravi',
+    location: 'Main Street', estimated_budget: 12500, remarks: 'Original', follow_up_date: '2030-01-18',
+  } });
+  await signIn(page, EMAIL.salesA);
+  await ready(page);
+  const row = page.locator('.fs-visit-row').filter({ hasText: 'Market Square' });
+  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByLabel('Business name')).toHaveValue('Market Square');
+  await expect(page.getByLabel('Phone number')).toHaveValue('9000088888');
+  await expect(page.getByLabel(/Contact person/)).toHaveValue('Ravi');
+  await expect(page.getByLabel(/Location/)).toHaveValue('Main Street');
+  await expect(page.getByLabel('Website')).toBeChecked();
+  await expect(page.getByLabel('Other requirement')).toHaveValue('Custom display');
+  await expect(page.getByLabel(/Estimated budget/)).toHaveValue('12500');
+  await expect(page.getByLabel(/Next follow-up date/)).toHaveValue('2030-01-18');
+  await page.getByLabel(/Remarks/).fill('Pending correction');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(row).toContainText('Pending review');
+  expect(await backend.sql('SELECT id, remarks, interest_level FROM field_visits')).toEqual([
+    { id: visit.id, remarks: 'Pending correction', interest_level: null },
+  ]);
+
+  await backend.rpcAs(U.owner, 'review_field_visit', { p_visit_id: visit.id, p_action: 'approve' });
+  await page.reload();
+  await expect(row).toContainText('Approved');
+  await row.getByRole('button', { name: /Market Square/ }).click();
+  await page.getByRole('button', { name: 'Edit visit' }).click();
+  await expect(page.getByText(/Saving changes returns this visit/)).toBeVisible();
+  await expect(page.getByLabel(/Remarks/)).toHaveValue('Pending correction');
+  await page.getByLabel('Phone number').fill('9000099999');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(row).toContainText('Pending review');
+  expect(await backend.sql('SELECT id, phone, status, reviewed_at, reviewed_by, reviewed_by_email FROM field_visits')).toEqual([
+    { id: visit.id, phone: '9000099999', status: 'submitted', reviewed_at: null, reviewed_by: null, reviewed_by_email: null },
+  ]);
+  await backend.rpcAs(U.owner, 'review_field_visit', { p_visit_id: visit.id, p_action: 'approve' });
+  expect(await backend.sql('SELECT field_visit_id FROM telecalling_entries WHERE field_visit_id IS NOT NULL')).toEqual([{ field_visit_id: visit.id }]);
+});
