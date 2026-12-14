@@ -23,7 +23,8 @@ import {
 
 interface DocumentEditorProps {
   activeProfile: CompanyProfile | null;
-  documentToEdit: Document | null; // null if creating
+  resumeDraft?: boolean;
+  documentToEdit: (Document & { items: DocumentItem[] }) | null; // null if creating
   onClose: () => void;
   onRefreshDocs: () => void;
   // Kept for backward compatibility with App.tsx's existing prop wiring
@@ -38,6 +39,7 @@ interface DocumentEditorProps {
 export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   activeProfile,
   documentToEdit,
+  resumeDraft,
   onClose,
   onRefreshDocs,
   draftToRestore
@@ -116,6 +118,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   // Guards the mount effect below from re-running its restore-or-init
   // logic if activeProfile happens to change identity after mount.
   const hasInitializedRef = useRef(false);
+  const editLoadedRef = useRef(false);
   // Guards generateSequenceNumber() against a slower, earlier request
   // resolving after a faster, later one - without this, rapidly
   // switching Document Type (e.g. Tax Invoice -> Non-Tax Invoice) could
@@ -295,7 +298,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
     // later (e.g. activeProfile identity changes), we don't want to
     // silently discard the user's in-progress work by re-restoring.
     if (!hasInitializedRef.current) {
-      let found = restoreDraft(draftKey);
+      let found = !documentToEdit || resumeDraft ? restoreDraft(draftKey) : null;
 
       // One-time migration path: a new-document draft saved before the
       // per-type key scoping shipped won't be found under the new
@@ -381,57 +384,44 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       hasInitializedRef.current = true;
       if (!documentToEdit) generateSequenceNumber(restoredType);
     } else if (documentToEdit) {
-      // Editing Mode
-      const loadDocData = async () => {
-        try {
-          const res = await dbService.getDocumentById(documentToEdit.id);
-          if (res) {
-            const { document, items: docItems } = res;
-            let editType: DocumentType = document.document_type;
-            if (isB2PInterMediaSolutions && editType === 'non_tax_invoice') {
-              editType = 'invoice';
-            } else if (isB2PInternational && editType === 'invoice') {
-              editType = 'non_tax_invoice';
-            }
-            setDocType(editType);
-            setDocNumber(document.document_number);
-            setSequenceNumber(document.sequence_number);
-            setDate(document.date || '');
+      const document = documentToEdit;
+      let editType: DocumentType = document.document_type;
+      if (isB2PInterMediaSolutions && editType === 'non_tax_invoice') {
+        editType = 'invoice';
+      } else if (isB2PInternational && editType === 'invoice') {
+        editType = 'non_tax_invoice';
+      }
+      setDocType(editType);
+      setDocNumber(document.document_number);
+      setSequenceNumber(document.sequence_number);
+      setDate(document.date || '');
 
-            setNotes(document.notes || '');
-            setTerms(document.terms || '');
-            setDiscountTotal(Number(document.discount_total));
-            // document.advance is undefined/null for any document saved
-            // before this feature existed - normalizeAdvance collapses
-            // that to 0 (no advance) rather than crashing or showing NaN.
-            setAdvance(normalizeAdvance(document.advance));
+      setNotes(document.notes || '');
+      setTerms(document.terms || '');
+      setDiscountTotal(Number(document.discount_total));
+      // document.advance is undefined/null for any document saved
+      // before this feature existed - normalizeAdvance collapses
+      // that to 0 (no advance) rather than crashing or showing NaN.
+      setAdvance(normalizeAdvance(document.advance));
 
-            // Customer
-            setSelectedCustomerId(document.customer_id || '');
-            setCustomerName(document.customer_name);
-            setCustomerEmail(document.customer_email || '');
-            setCustomerPhone(document.customer_phone || '');
-            setCustomerAddress(document.customer_address || '');
-            setCustomerGstin(document.customer_gstin || '');
+      // Customer
+      setSelectedCustomerId(document.customer_id || '');
+      setCustomerName(document.customer_name);
+      setCustomerEmail(document.customer_email || '');
+      setCustomerPhone(document.customer_phone || '');
+      setCustomerAddress(document.customer_address || '');
+      setCustomerGstin(document.customer_gstin || '');
 
-            // Columns
-            setColDesc(document.col_name_description);
-            setColQty(document.col_name_quantity);
-            setColUnit(document.col_name_unit);
-            setColRate(document.col_name_rate);
-            setColAmt(document.col_name_amount);
+      // Columns
+      setColDesc(document.col_name_description);
+      setColQty(document.col_name_quantity);
+      setColUnit(document.col_name_unit);
+      setColRate(document.col_name_rate);
+      setColAmt(document.col_name_amount);
 
-            // Line items
-            setItems(docItems);
-          }
-        } catch (err) {
-          console.error('Error loading document details:', err);
-          alert('Failed to load document details.');
-        } finally {
-          hasInitializedRef.current = true;
-        }
-      };
-      loadDocData();
+      // Line items
+      setItems(document.items);
+      hasInitializedRef.current = true;
     } else {
       // Create Mode
       const today = new Date().toISOString().split('T')[0];
@@ -463,7 +453,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       generateSequenceNumber(initialType);
       hasInitializedRef.current = true;
     }
-  }, [documentToEdit, activeProfile, draftToRestore]);
+  }, [documentToEdit, activeProfile, draftToRestore, resumeDraft]);
 
   // Handle document type change -> update sequence
   useEffect(() => {
@@ -483,6 +473,11 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
     // we don't overwrite a just-restored or freshly-loaded document with
     // an empty in-progress draft during the render right after mount.
     if (!hasInitializedRef.current) return;
+    // Opening the saved version is not a change. Start autosave after hydration.
+    if (documentToEdit && !editLoadedRef.current) {
+      editLoadedRef.current = items.length > 0;
+      return;
+    }
     // Only save draft if items are present or customer name is filled (avoid saving empty blanks)
     if (items.length > 0 || customerName || notes || selectedCustomerId) {
       draftSaver.markDirty(buildDraftPayload());
@@ -622,7 +617,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
 
       // Check if this is a new customer and auto-save to CRM list if it doesn't exist (match by name or phone)
       let finalCustomerId = selectedCustomerId;
-      if (!finalCustomerId && customerName.trim()) {
+      if (!documentToEdit && !finalCustomerId && customerName.trim()) {
         const existingCust = customers.find(c => 
           c.name.toLowerCase().trim() === customerName.toLowerCase().trim() ||
           (customerPhone && c.phone && c.phone.trim() === customerPhone.trim())
@@ -712,7 +707,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         gst_percentage: (isB2PInternational || docType === 'non_tax_invoice') ? 0 : it.gst_percentage
       }));
 
-      await dbService.saveDocument(docPayload, itemsPayload);
+      await dbService.saveDocument(docPayload, itemsPayload, undefined, documentToEdit);
 
       // Trigger FCM push notification asynchronously in the background (fire-and-forget)
       // to prevent blocking the UI save action
@@ -744,7 +739,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       });
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : String(err);
-      alert(`Failed to save document: ${errorMsg}\n\n(Please ensure you have executed the SQL migration scripts in your Supabase SQL Editor under "SQL Editor")`);
+      alert(`Failed to save document: ${errorMsg}`);
     } finally {
       setLoading(false);
       isSubmittingRef.current = false;

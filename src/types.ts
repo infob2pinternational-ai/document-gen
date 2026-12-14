@@ -70,6 +70,7 @@ export interface Service {
 
 export interface Document {
   id: string;
+  user_id?: string | null;
   company_id: string;
   document_type: DocumentType;
   document_number: string;

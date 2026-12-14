@@ -6,7 +6,6 @@ import type {
   ComparisonConfig, 
   ComparisonColumnType 
 } from './ComparisonTypes';
-import { ComparisonService } from './ComparisonService';
 import { ComparisonTemplates } from './ComparisonTemplates';
 import { 
   evaluateFormula, 
@@ -49,7 +48,9 @@ interface ComparisonEditorProps {
   activeProfile: CompanyProfile;
   customers: Customer[];
   documents: Document[];
+  resumeDraft?: boolean;
   documentToEdit: Document | null;
+  comparisonToEdit?: ComparisonConfig | null;
   documentType: 'comparison_quotation' | 'comparison_invoice';
   onClose: () => void;
   onSaveSuccess: () => void;
@@ -67,6 +68,8 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
   customers,
   documents,
   documentToEdit,
+  resumeDraft,
+  comparisonToEdit,
   documentType,
   onClose,
   onSaveSuccess
@@ -120,6 +123,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
     createDraftSaver(5000, 30000, (status) => setDraftStatus(status))
   );
   const hasInitializedRef = useRef(false);
+  const editLoadedRef = useRef(false);
   // Tracks which document identity (its id, or 'new') the init effect
   // below has already run for. Needed in addition to hasInitializedRef:
   // that effect depends on `activeProfile`, and App.tsx's loadData()
@@ -177,7 +181,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
     // DocumentEditor (Phase A2). No legacy-format migration is needed
     // here since ComparisonEditor never had a draft system before this.
     if (!hasInitializedRef.current) {
-      const found = restoreDraft(draftKey);
+      const found = !documentToEdit || resumeDraft ? restoreDraft(draftKey) : null;
       if (found) {
         const f = found.draft.fields;
         setDocNumber(f.docNumber);
@@ -214,33 +218,13 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
       setNotes(documentToEdit.notes || '');
       setTerms(documentToEdit.terms || '');
 
-      // Load dynamic comparison options data
-      ComparisonService.getComparisonData(documentToEdit.id)
-        .then(data => {
-          if (data) {
-            const sanitizedOptions = data.options.map(opt => ({
-              ...opt,
-              totalLabel: (!opt.totalLabel || opt.totalLabel === 'Subtotal Amount') ? 'Total' : opt.totalLabel
-            }));
-            setOptions(sanitizedOptions);
-            setLayout(data.layout);
-            setSelectedOptionIdForTotal(data.selectedOptionId);
-            setThemeColor(data.themeColor || '#2563eb');
-            if (sanitizedOptions.length > 0) {
-              setSelectedOptionTabId(sanitizedOptions[0].id);
-            }
-          } else {
-            // Fallback to default option if data record is missing
-            createDefaultOption();
-          }
-        })
-        .catch(err => {
-          console.error('Failed to load comparison options:', err);
-          createDefaultOption();
-        })
-        .finally(() => {
-          hasInitializedRef.current = true;
-        });
+      const data = comparisonToEdit!;
+      setOptions(data.options);
+      setLayout(data.layout);
+      setSelectedOptionIdForTotal(data.selectedOptionId);
+      setThemeColor(data.themeColor || '#2563eb');
+      setSelectedOptionTabId(data.options[0].id);
+      hasInitializedRef.current = true;
     } else {
       // Create mode: Auto generate number based on documentType
       const isInvoice = documentType === 'comparison_invoice';
@@ -269,7 +253,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
       createDefaultOption();
       hasInitializedRef.current = true;
     }
-  }, [documentToEdit, activeProfile, documentType]);
+  }, [documentToEdit, comparisonToEdit, activeProfile, documentType, resumeDraft, documents, draftKey]);
 
   // Flush any pending draft write immediately when the editor unmounts,
   // when navigating away, or when switching windows/tabs (blur, visibilitychange).
@@ -290,6 +274,11 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
   // Autosave Draft — same debounced pattern as DocumentEditor (Phase A2).
   useEffect(() => {
     if (!hasInitializedRef.current) return;
+    // Opening the saved version is not a change. Start autosave after hydration.
+    if (documentToEdit && !editLoadedRef.current) {
+      editLoadedRef.current = options.length > 0;
+      return;
+    }
     // Only save draft if there's meaningful content (avoid saving empty blanks)
     if (customerName || options.some(o => o.rows.length > 0) || notes) {
       draftSaver.markDirty(buildDraftPayload());
@@ -298,7 +287,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
     docNumber, selectedCustomerId, customerName, customerEmail, customerPhone,
     customerAddress, customerGstin, docDate, notes, terms,
     options, selectedOptionTabId, layout, selectedOptionIdForTotal, themeColor,
-    buildDraftPayload, draftSaver
+    buildDraftPayload, draftSaver, documentToEdit
   ]);
 
   const createDefaultOption = () => {
@@ -609,14 +598,14 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
         tax_total: 0,
         discount_total: 0,
         total: grandTotal,
-        col_name_description: 'Description',
-        col_name_quantity: 'Quantity',
-        col_name_unit: 'Unit',
-        col_name_rate: 'Rate',
-        col_name_amount: 'Amount',
+        col_name_description: documentToEdit?.col_name_description ?? 'Description',
+        col_name_quantity: documentToEdit?.col_name_quantity ?? 'Quantity',
+        col_name_unit: documentToEdit?.col_name_unit ?? 'Unit',
+        col_name_rate: documentToEdit?.col_name_rate ?? 'Rate',
+        col_name_amount: documentToEdit?.col_name_amount ?? 'Amount',
         notes: notes,
         terms: terms,
-        status: documentToEdit ? documentToEdit.status : 'pending_approval'
+        status: 'pending_approval'
       };
 
       // Save using base database service
@@ -631,7 +620,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
         notes,
         terms
       };
-      await dbService.saveDocument(documentPayload, [], comparisonConfig);
+      await dbService.saveDocument(documentPayload, documentToEdit?.items ?? [], comparisonConfig, documentToEdit);
 
       // 3. Dispatch FCM Push Notification asynchronously (fire-and-forget)
       const userStr = localStorage.getItem('supabase_user');
@@ -753,7 +742,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
             style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
           >
             <Save size={16} />
-            <span>{isSaving ? 'Saving...' : 'Save Quotation'}</span>
+            <span>{isSaving ? 'Saving...' : documentToEdit ? 'Save Changes' : 'Save Quotation'}</span>
           </button>
         </div>
       </div>

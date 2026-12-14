@@ -1,3 +1,4 @@
+import { canEditDocument } from './utils/documentAccess';
 import { useAppRole } from './hooks/useAppRole';
 import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useCrmRefresh } from './hooks/useCrmRefresh';
@@ -27,6 +28,7 @@ const GoogleSyncDashboard = lazy(() => import('./components/GoogleSyncDashboard'
 const Customers = lazy(() => import('./components/Customers').then(m => ({ default: m.Customers })));
 const Services = lazy(() => import('./components/Services').then(m => ({ default: m.Services })));
 const Settings = lazy(() => import('./components/Settings').then(m => ({ default: m.Settings })));
+const ExistingDocumentEditor = lazy(() => import('./components/ExistingDocumentEditor').then(m => ({ default: m.ExistingDocumentEditor })));
 const DocumentEditor = lazy(() => import('./components/DocumentEditor').then(m => ({ default: m.DocumentEditor })));
 const DocumentPreview = lazy(() => import('./components/DocumentPreview').then(m => ({ default: m.DocumentPreview })));
 const FieldSalesApp = lazy(() => import('./components/fieldsales/FieldSalesApp').then(m => ({ default: m.FieldSalesApp })));
@@ -1021,27 +1023,21 @@ function App() {
     setRecoverableDrafts(pruneObsoleteDrafts(getRecoverableDrafts(), documents));
   };
 
+  const canEdit = (doc: Document) => {
+    // Only the unconfigured local development sandbox has no authenticated accounts.
+    if (import.meta.env.DEV && !isSupabaseConfigured()) return doc.company_id === activeProfile?.id;
+    return canEditDocument(doc, activeProfile?.id, user?.id, verifiedAccess.verified ? verifiedAccess.role : undefined);
+  };
+  const editableDrafts = recoverableDrafts.filter(draft => !draft.documentId ||
+    documents.some(doc => doc.id === draft.documentId && canEdit(doc)));
+
   const handleRestoreDraft = (summary: DraftSummary) => {
-    // Both editors restore their own draft content on mount (Phase A2/A4) -
-    // App.tsx only needs to open the right editor with the matching
-    // documentToEdit (or null for a new-document draft) so it computes
-    // the same draftKey.
-    if (summary.editorType === 'comparison') {
-      if (summary.documentId) {
-        const matchingDoc = documents.find(d => d.id === summary.documentId)
-          || ({ id: summary.documentId, document_type: summary.docType } as Document);
-        setDocumentToEdit(matchingDoc);
-        setComparisonEditorActive(false); // render branch already picks ComparisonEditor via document_type
-      } else {
-        setDocumentToEdit(null);
-        setComparisonEditorType(summary.docType as 'comparison_quotation' | 'comparison_invoice');
-        setComparisonEditorActive(true);
-      }
-    } else {
-      const matchingDoc = summary.documentId
-        ? (documents.find(d => d.id === summary.documentId) || ({ id: summary.documentId } as Document))
-        : null;
-      setDocumentToEdit(matchingDoc);
+    const matching = documents.find(doc => doc.id === summary.documentId);
+    if (summary.documentId && (!matching || !canEdit(matching))) return;
+    setDocumentToEdit(matching ?? null);
+    setComparisonEditorActive(!matching && summary.editorType === 'comparison');
+    if (!matching && summary.editorType === 'comparison') {
+      setComparisonEditorType(summary.docType as 'comparison_quotation' | 'comparison_invoice');
     }
     setCurrentTab('documents');
     setEditorOpen(true);
@@ -1078,6 +1074,7 @@ function App() {
 
   // Document management actions
   const handleEditDocument = (doc: Document) => {
+    if (!canEdit(doc)) return;
     setDocumentToEdit(doc);
     setCurrentTab('documents');
     setEditorOpen(true);
@@ -1667,6 +1664,7 @@ function App() {
         profiles={profiles}
         activeProfile={activeProfile}
         setActiveProfile={(prof) => {
+          if (editorOpen && documentToEdit && prof.id !== activeProfile?.id) handleCloseEditor();
           setActiveProfile(prof);
           localStorage.setItem('docgen_active_profile_id', prof.id);
           financeService.setActiveCompany(prof.id);
@@ -1887,19 +1885,19 @@ function App() {
           </div>
         )}
 
-        {recoverableDrafts.length > 0 && !editorOpen && !previewOpen && (
+        {editableDrafts.length > 0 && !editorOpen && !previewOpen && (
           <div className="draft-banner-list" style={{
             display: 'flex',
             flexDirection: 'column',
             gap: '0.5rem',
             margin: '0 0 1rem 0'
           }}>
-            {recoverableDrafts.length > 1 && (
+            {editableDrafts.length > 1 && (
               <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                You have {recoverableDrafts.length} unsaved document drafts:
+                You have {editableDrafts.length} unsaved document drafts:
               </span>
             )}
-            {recoverableDrafts.map(draft => (
+            {editableDrafts.map(draft => (
               <div key={draft.draftKey} className="draft-banner" style={{
                 background: 'var(--accent-primary)',
                 color: '#fff',
@@ -2001,6 +1999,7 @@ function App() {
                   activeProfile={activeProfile}
                   profiles={profiles}
                   documents={documents}
+                  canEdit={canEdit}
                   onEditDocument={handleEditDocument}
                   onViewDocument={handleViewDocument}
                   onDeleteDocument={handleDeleteDocument}
@@ -2011,13 +2010,28 @@ function App() {
 
             {editorOpen && (
               <div style={{ display: currentTab === 'documents' ? 'block' : 'none' }}>
-                {documentToEdit?.document_type === 'comparison_quotation' || documentToEdit?.document_type === 'comparison_invoice' || comparisonEditorActive ? (
+                {documentToEdit ? (
+                  activeProfile && canEdit(documentToEdit) ? (
+                    <ExistingDocumentEditor
+                      key={documentToEdit.id}
+                      documentId={documentToEdit.id}
+                      canEdit={canEdit}
+                      activeProfile={activeProfile}
+                      customers={customers}
+                      documents={documents}
+                      onClose={handleCloseEditor}
+                      onRefreshDocs={() => dbService.getDocuments(activeProfile.id).then(setDocuments)}
+                    />
+                  ) : (
+                    <button className="btn-secondary" onClick={handleCloseEditor}>Editing unavailable. Back to documents</button>
+                  )
+                ) : comparisonEditorActive ? (
                   <ComparisonEditor
                     activeProfile={activeProfile!}
                     customers={customers}
                     documents={documents}
-                    documentToEdit={documentToEdit}
-                    documentType={documentToEdit ? (documentToEdit.document_type as any) : comparisonEditorType}
+                    documentToEdit={null}
+                    documentType={comparisonEditorType}
                     onClose={handleCloseEditor}
                     onSaveSuccess={() => {
                       handleCloseEditor();
@@ -2029,7 +2043,7 @@ function App() {
                 ) : (
                   <DocumentEditor
                     activeProfile={activeProfile}
-                    documentToEdit={documentToEdit}
+                    documentToEdit={null}
                     onClose={handleCloseEditor}
                     onRefreshDocs={() => {
                       if (activeProfile) dbService.getDocuments(activeProfile.id).then(setDocuments);
@@ -2048,6 +2062,7 @@ function App() {
                 syncQueue={syncQueue}
                 onAddDocument={handleCreateDocument}
                 onAddComparison={handleCreateComparison}
+                canEdit={canEdit}
                 onEditDocument={handleEditDocument}
                 onViewDocument={handleViewDocument}
                 onDeleteDocument={handleDeleteDocument}

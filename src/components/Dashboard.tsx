@@ -22,6 +22,7 @@ interface DashboardProps {
   activeProfile: CompanyProfile | null;
   profiles: CompanyProfile[];
   documents: Document[];
+  canEdit: (doc: Document) => boolean;
   onEditDocument: (doc: Document) => void;
   onViewDocument: (doc: Document) => void;
   onDeleteDocument: (id: string) => void;
@@ -45,6 +46,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   activeProfile,
   profiles,
   documents,
+  canEdit,
   onEditDocument,
   onViewDocument,
   onDeleteDocument,
@@ -274,14 +276,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             >
                               <Eye size={14} />
                             </button>
-                            <button
-                              onClick={() => onEditDocument(doc)}
-                              className="btn-secondary"
-                              style={{ padding: '0.35rem', borderRadius: '4px' }}
-                              title="Edit Document"
-                            >
-                              <Edit size={14} />
-                            </button>
+                            {canEdit(doc) && (
+                              <button
+                                onClick={() => onEditDocument(doc)}
+                                className="btn-secondary"
+                                style={{ padding: '0.35rem', borderRadius: '4px' }}
+                                title="Edit Document"
+                                aria-label={`Edit document ${doc.document_number}`}
+                              >
+                                <Edit size={14} /> Edit
+                              </button>
+                            )}
                             {(role === 'admin' || role === 'owner' || role === 'manager') && (
                               <button
                                 onClick={() => {

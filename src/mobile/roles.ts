@@ -14,7 +14,7 @@ export type ModuleKey =
   | 'dashboard'         // Home tab (counts, Revenue/Outstanding)
   | 'documents'         // Documents tab (view/search/filter)
   | 'pending_approval'  // Pending tab visibility; approval actions are separately owner-only
-  | 'edit_documents'    // Edit action on a document
+  | 'edit_documents'    // Unrestricted office edits. Staff use the per-document creator check.
   | 'customers'         // Customers tab
   | 'services'          // Services tab
   | 'field_visits'      // Salesperson: own field visits (the whole app for the sales role)

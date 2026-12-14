@@ -803,7 +803,10 @@ export const dbService = {
     }
   },
 
-  async saveDocument(doc: Document, items: DocumentItem[], comparison?: ComparisonConfig): Promise<Document> {
+  async saveDocument(doc: Document, items: DocumentItem[], comparison?: ComparisonConfig, original?: Document | null): Promise<Document> {
+    if (original && (original.id !== doc.id || original.company_id !== doc.company_id)) {
+      throw new Error('Document identity changed. Reopen the document and try again.');
+    }
     documentsCache = null;
     const profiles = getLocal<CompanyProfile[]>('profiles', []);
     const payload = { ...doc };
@@ -814,37 +817,24 @@ export const dbService = {
     if (supabase) {
       if (!isCloudActive()) throw new Error('Please sign in again. The document was not saved.');
 
-      // In multi-profile workspaces, services are a shared catalog across profiles.
-      // The database RPC validates: WHERE id=(it->>'service_id')::uuid AND company_id=d.company_id.
-      // If a service was created under another company profile, passing its foreign service_id
-      // triggers 'Invalid service' in the RPC. We check which service_ids belong to payload.company_id;
-      // for any foreign or unknown service, we set service_id to null in the RPC payload so the document
-      // saves cleanly without rejection.
-      let validCompanyServiceIds = new Set<string>();
-      if (payload.company_id && typeof (supabase as any).from === 'function') {
-        try {
-          const { data: compServices } = await (supabase as any)
-            .from('services')
-            .select('id')
-            .eq('company_id', payload.company_id);
-          if (compServices && Array.isArray(compServices)) {
-            validCompanyServiceIds = new Set(compServices.map((s: any) => s.id));
-          }
-        } catch (err) {
-          console.warn('[dbService] Failed to check company services:', err);
-        }
-      }
-
-      const rpcItems = savedItems.map(it => ({
-        ...it,
-        service_id: (it.service_id && validCompanyServiceIds.has(it.service_id)) ? it.service_id : null
-      }));
-
+      // Undefined properties disappear during JSON serialization. Send explicit nulls
+      // for cleared snapshot fields so the RPC does not retain the previous values.
+      const editFields = original ? {
+        edit_id: original.id,
+        original_item_ids: original.items?.map(item => item.id),
+        customer_id: payload.customer_id || null,
+        customer_email: payload.customer_email || null,
+        customer_phone: payload.customer_phone || null,
+        customer_address: payload.customer_address || null,
+        customer_gstin: payload.customer_gstin ?? (payload.document_type === 'non_tax_invoice' ? original.customer_gstin : null),
+      } : {};
       const { data, error } = await supabase.rpc('save_document_bundle', {
-        p_document: payload, p_items: rpcItems, p_comparison: comparison ?? null
+        p_document: { ...payload, ...editFields }, p_items: savedItems, p_comparison: comparison ?? null
       });
       if (error) throw new Error(`Document was not saved: ${error.message}`);
-      if (data?.id !== doc.id) throw new Error('The server did not confirm the document save.');
+      if (data?.id !== doc.id || data.status !== 'pending_approval') {
+        throw new Error('The server did not confirm the document save.');
+      }
       saved = data as Document;
     }
     // Update callers and browser backup only after the whole transaction succeeds.

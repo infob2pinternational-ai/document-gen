@@ -1,3 +1,4 @@
+import { canEditDocument } from '../utils/documentAccess';
 import { useAppRole } from '../hooks/useAppRole';
 import React, { useState, useEffect } from 'react';
 import type { CompanyProfile, Document, Customer, Service } from '../types';
@@ -256,10 +257,12 @@ export const OwnerApp: React.FC = () => {
   // initial state - isn't in this role's allowed set).
   const effectiveTab: OwnerTab | undefined = allowedTabs.includes(tab) ? tab : allowedTabs[0];
 
-  const canEdit = canAccessModule(role, 'edit_documents');
+  const canEdit = (doc: Document) => canEditDocument(
+    doc, activeProfile?.id, user?.id, verifiedAccess.verified ? verifiedAccess.role : undefined,
+  );
 
   const handleEditDocument = (doc: Document) => {
-    if (!canEdit) return;
+    if (!canEdit(doc)) return;
     setViewingDoc(null);
     setEditingDoc(doc);
   };
@@ -295,10 +298,14 @@ export const OwnerApp: React.FC = () => {
     setViewingDoc(null);
   };
 
-  if (editingDoc) {
+  if (editingDoc && activeProfile && canEdit(editingDoc)) {
     return (
       <DocumentEdit
-        document={editingDoc}
+        key={editingDoc.id}
+        documentId={editingDoc.id}
+        canEdit={canEdit}
+        customers={customers}
+        documents={documents}
         activeProfile={activeProfile}
         onClose={() => setEditingDoc(null)}
         onRefreshDocs={refreshActiveCompanyData}
@@ -312,7 +319,7 @@ export const OwnerApp: React.FC = () => {
         document={viewingDoc}
         activeProfile={activeProfile}
         canApprove={canApprove}
-        canEdit={canEdit}
+        canEdit={canEdit(viewingDoc)}
         onClose={() => setViewingDoc(null)}
         onEdit={handleEditDocument}
         onApprove={handleApprove}

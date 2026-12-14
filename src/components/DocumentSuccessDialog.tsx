@@ -215,7 +215,9 @@ export const DocumentSuccessDialog: React.FC<DocumentSuccessDialogProps> = ({
               {isEditMode ? 'Document Updated Successfully' : 'Document Created Successfully'}
             </h2>
             <p style={{ margin: '0.35rem 0 0 0', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
-              Your <strong style={{ color: 'var(--accent-primary)' }}>{docTypeLabel}</strong> has been generated, formatted, and saved.
+              {isEditMode ? 'Changes saved. This document is pending approval.' : (
+                <>Your <strong style={{ color: 'var(--accent-primary)' }}>{docTypeLabel}</strong> has been generated, formatted, and saved.</>
+              )}
             </p>
           </div>
         </div>
