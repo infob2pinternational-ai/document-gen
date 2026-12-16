@@ -9,30 +9,65 @@ let code = ts.transpileModule(readFileSync(new URL('../src/utils/bookingWhatsApp
   { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext } }).outputText;
 code = code.replaceAll("'./whatsappShare'", JSON.stringify(asModule(
   "export function normalizeIndianPhone(p) { let c = p.replace(/\\D/g, ''); if (c.length === 10) c = '91' + c; return c; }")));
-const { buildBookingConfirmationMessage, canSendBookingConfirmation } = await import(asModule(code));
+const { buildBookingConfirmationMessage, canSendBookingConfirmation, validBalance } = await import(asModule(code));
 
 const booking = {
-  id: 'b1', booking_number: 'BKG-1003', customer_name: 'Arun Kumar', customer_phone: '98470 12345',
+  id: 'b1', booking_number: 'BKG-1003', customer_name: 'Arun Kumar', customer_phone: '90000 00000',
   resource_name: '3 Side LED Van', vehicle_service_type: '3 Side LED Van', start_date: '2026-12-05', end_date: '2026-12-06',
   number_of_days: 2, location: 'Kochi', driver_or_operator: 'Ravi', status: 'CONFIRMED', notes: 'internal note'
 };
 
-test('a confirmed booking message has the booking details and the company name', () => {
-  const { message, cleanPhone } = buildBookingConfirmationMessage(booking, 'B2P International');
-  assert.equal(cleanPhone, '919847012345');
-  for (const part of ['*Booking Confirmed* ✅', 'Dear Arun Kumar,', 'Greetings from B2P International.', 'Booking No.: BKG-1003',
-    'Service: 3 Side LED Van', 'Dates: 05/12/2026 to 06/12/2026 (2 days)', 'Location: Kochi', 'Driver / Crew: Ravi']) {
-    assert.ok(message.includes(part), `missing: ${part}`);
-  }
-  assert.ok(!message.includes('internal note'), 'internal notes are never sent to the customer');
+test('confirmed booking follows the customer template with no internal details', () => {
+  const wall = { ...booking, service_required: 'LED Wall', location: 'Kerala', start_date: '2026-12-19', end_date: '2026-12-19' };
+  const { message, cleanPhone } = buildBookingConfirmationMessage(wall, 'B2P International', '9000011111', { status: 'paid' });
+  assert.equal(cleanPhone, '919000000000');
+  assert.equal(message, `*Booking Confirmed ✅*
+
+Dear Arun Kumar,
+
+Greetings from *B2P International*! Your booking has been confirmed. Here are your details:
+
+- *Booking No.:* BKG-1003
+- *Service:* LED Wall
+- *Date:* 19/12/2026 (1 Day)
+- *Location:* Kerala
+- *Payment Status:* Paid
+
+If you need to make any changes to your dates or schedule, please reply to this message or call us at *+91 90000 11111*.
+
+Thank you for choosing B2P International!
+
+Warm regards,
+*Team B2P International*`);
 });
 
-test('one-day and tentative bookings read correctly; no driver line when none is set', () => {
-  const { message } = buildBookingConfirmationMessage({ ...booking, end_date: '2026-12-05', number_of_days: 1, status: 'TENTATIVE', driver_or_operator: '' }, 'B2P Inter-Media Solutions');
+test('multi-day advance uses the balance supplied by staff and the profile callback number', () => {
+  const { message } = buildBookingConfirmationMessage(booking, 'B2P Inter-Media Solutions', '+91 90000 22222',
+    { status: 'advance', balance: 125000.5 });
+  for (const part of ['*Service:* 3 Side LED Van', '*Date:* 05/12/2026 to 06/12/2026 (2 Days)',
+    '*Payment Status:* Advance Received – Balance ₹1,25,000.50 due', '*+91 90000 22222*', '*Team B2P Inter-Media Solutions*']) {
+    assert.ok(message.includes(part), part);
+  }
+  assert.doesNotMatch(message, /Ravi|internal note|International/);
+  for (const balance of [0,-1,NaN,Infinity,0.001]) {
+    assert.equal(validBalance(balance),false);
+    assert.throws(()=>buildBookingConfirmationMessage(booking,'Example','',{status:'advance', balance}));
+  }
+});
+
+test('payment is never assumed and missing callback numbers leave no placeholder', () => {
+  const { message } = buildBookingConfirmationMessage(booking, 'Example');
+  assert.doesNotMatch(message, /Payment Status|call us|XXXXX|₹X|undefined/);
+  assert.match(buildBookingConfirmationMessage(booking,'Example','',{status:'pending'}).message, /Payment Status:\* Pending/);
+});
+
+test('tentative bookings do not claim confirmation or payment', () => {
+  const { message } = buildBookingConfirmationMessage({ ...booking, end_date: '2026-12-05', status: 'TENTATIVE' },
+    'B2P Inter-Media Solutions', '', { status: 'paid' });
   assert.ok(message.includes('*Booking Reserved* (awaiting your confirmation)'));
-  assert.ok(message.includes('Dates: 05/12/2026 (1 day)'));
+  assert.ok(message.includes('*Date:* 05/12/2026 (1 Day)'));
   assert.ok(message.includes('Please reply to confirm'));
-  assert.ok(!message.includes('Driver / Crew'));
+  assert.doesNotMatch(message,/Booking Confirmed|Payment Status|Driver|Crew/);
 });
 
 test('only live bookings with a phone number can be confirmed', () => {

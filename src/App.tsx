@@ -2244,7 +2244,8 @@ function App() {
               <BookingCalendar
                 role={simulatedRole}
                 userEmail={currentUserEmail}
-                companyName={activeProfile?.name || ''}
+                profiles={profiles}
+                activeProfile={activeProfile}
                 onOpenLead={(id) => setGlobalLeadDetailId(id)}
               />
             )}

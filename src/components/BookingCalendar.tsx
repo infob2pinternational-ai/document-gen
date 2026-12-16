@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import type { Booking, BookingStatus, Resource } from '../types';
+import type { Booking, BookingStatus, CompanyProfile, Resource } from '../types';
 import { officeService } from '../services/officeService';
 import { metricsService } from '../services/metricsService';
 import { useEquipmentStock } from '../hooks/useEquipmentStock';
 import { getKolkataToday } from '../utils/dateUtils';
 import { BookingModal } from './BookingModal';
-import { canSendBookingConfirmation, sendBookingConfirmation } from '../utils/bookingWhatsApp';
+import { BookingConfirmationDialog } from './BookingConfirmationDialog';
+import { canSendBookingConfirmation } from '../utils/bookingWhatsApp';
 import { 
   Plus, 
   ChevronLeft, 
@@ -14,7 +15,6 @@ import {
   Edit, 
   Trash2,
   MessageCircle,
-  CheckCircle,
   Truck,
   Layers,
   Users,
@@ -38,8 +38,8 @@ interface BookingCalendarProps {
   onRefresh?: () => void;
   saveReservation?: typeof import('./CalendarWorkspace').saveCalendarBooking;
   userEmail?: string;
-  /** Active profile name, used in the WhatsApp confirmation. */
-  companyName?: string;
+  profiles?: CompanyProfile[];
+  activeProfile?: CompanyProfile | null;
   onOpenLead?: (leadId: string) => void;
 }
 
@@ -53,7 +53,7 @@ const STATUS_CONFIG: Record<BookingStatus, { label: string; badgeClass: string; 
 export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   workspace, onRefresh, saveReservation,
   userEmail = 'owner@b2p.com',
-  companyName = '',
+  profiles = [], activeProfile,
   onOpenLead: _onOpenLead
 }) => {
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
@@ -72,8 +72,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
   const [newResourceId, setNewResourceId] = useState<string>();
   const [newBookingDate, setNewBookingDate] = useState<string | undefined>(undefined);
-  // The booking just saved: offers to send the customer a WhatsApp confirmation.
-  const [justSaved, setJustSaved] = useState<Booking | null>(null);
+  const [share, setShare] = useState<{ booking: Booking; saved: boolean } | null>(null);
 
   const refreshData = () => {
     if (workspace) { onRefresh?.(); return; }
@@ -486,7 +485,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                     <td onClick={(e) => e.stopPropagation()} style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
                         {!workspace && canSendBookingConfirmation(b) && (
-                          <button onClick={() => sendBookingConfirmation(b, companyName)} className="btn-ghost" style={{ padding: '0.3rem', color: '#16a34a' }} title="Send confirmation on WhatsApp">
+                          <button onClick={() => setShare({ booking: b, saved: false })} className="btn-ghost" style={{ padding: '0.3rem', color: '#16a34a' }} title="Send confirmation on WhatsApp">
                             <MessageCircle size={13} />
                           </button>
                         )}
@@ -506,38 +505,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         </div>
       </div>
 
-      {/* Saved: offer the WhatsApp confirmation */}
-      {justSaved && (
-        <div className="modal-overlay" style={{ zIndex: 2050 }} onClick={() => setJustSaved(null)}>
-          <div className="modal-content animate-fade-in" role="dialog" aria-label="Booking saved" onClick={e => e.stopPropagation()}
-            style={{ maxWidth: '400px', width: '92%', margin: 'auto', padding: '1.5rem', textAlign: 'center' }}>
-            <CheckCircle size={36} color="#16a34a" style={{ margin: '0 auto' }} />
-            <h3 style={{ margin: '0.6rem 0 0.25rem', fontSize: '1.1rem' }}>Booking {justSaved.booking_number} saved</h3>
-            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-              {justSaved.resource_name} · {justSaved.start_date.split('-').reverse().join('/')}
-              {justSaved.end_date !== justSaved.start_date ? ` to ${justSaved.end_date.split('-').reverse().join('/')}` : ''}
-            </p>
-            {canSendBookingConfirmation(justSaved) ? (
-              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', marginTop: '1.25rem' }}>
-                <button type="button" className="btn-secondary" onClick={() => setJustSaved(null)}>Not now</button>
-                <button type="button" className="btn-primary" style={{ background: '#16a34a', borderColor: '#16a34a', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
-                  onClick={() => { sendBookingConfirmation(justSaved, companyName); setJustSaved(null); }}>
-                  <MessageCircle size={15} /> Send confirmation on WhatsApp
-                </button>
-              </div>
-            ) : (
-              <>
-                <p style={{ margin: '0.9rem 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                  {justSaved.status === 'CONFIRMED' || justSaved.status === 'TENTATIVE'
-                    ? 'Add the customer’s phone number to the booking to send a WhatsApp confirmation.'
-                    : 'No confirmation is sent for completed or cancelled bookings.'}
-                </p>
-                <button type="button" className="btn-secondary" style={{ marginTop: '1rem' }} onClick={() => setJustSaved(null)}>Close</button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {!workspace && share && <BookingConfirmationDialog
+        key={share.booking.id} booking={share.booking} saved={share.saved}
+        profiles={profiles} activeProfile={activeProfile} onClose={() => setShare(null)}
+      />}
 
       {/* Booking Modal */}
       {modalOpen && (
@@ -547,7 +518,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           onClose={() => setModalOpen(false)}
           workspaceResources={workspace?.resources}
           saveReservation={saveReservation}
-          onSaved={(saved) => { refreshData(); if (!workspace) setJustSaved(saved); }}
+          onSaved={(saved) => { refreshData(); if (!workspace) setShare({ booking: saved, saved: true }); }}
           initialResourceId={editingBooking ? undefined : newResourceId}
           initialDate={editingBooking ? undefined : newBookingDate}
           userEmail={userEmail}
