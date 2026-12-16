@@ -243,6 +243,7 @@ function sanitizeOfficeRowForSupabase(table: CrmOfficeTable, row: any) {
       id: row.id,
       customer_name: row.customer_name || 'Customer',
       resource_id: row.resource_id,
+      equipment_quantity: row.equipment_quantity ?? null,
       start_date: row.start_date,
       end_date: row.end_date,
       status: row.status || 'CONFIRMED',
@@ -1180,7 +1181,29 @@ export const officeService = {
   },
 
   async saveBooking(booking: Partial<Booking> & { resource_id: string; start_date: string; end_date: string; customer_name: string }, userEmail: string): Promise<{ success: boolean; booking?: Booking; conflict?: Booking; error?: string }> {
-    const conflict = this.checkBookingConflict(booking.resource_id, booking.start_date, booking.end_date, booking.id);
+    const list = this.getBookings();
+    const isNew = !booking.id;
+    const resources = this.getResources();
+    const res = resources.find(r => r.id === booking.resource_id);
+
+    const category = res?.category || booking.service_required;
+    const pooled = category === 'LED Wall' || category === 'Lookwalker';
+    const quantity = Number(booking.equipment_quantity);
+    if (pooled && (!Number.isFinite(quantity) || quantity <= 0 ||
+        (category === 'Lookwalker' ? !Number.isInteger(quantity) : Number(quantity.toFixed(2)) !== quantity))) {
+      return { success: false, error: 'Enter a valid equipment quantity.' };
+    }
+    // Cloud writes use the stock trigger, including reservations outside this browser's cache.
+    if (pooled && !supabase && category === 'LED Wall' && ['CONFIRMED','TENTATIVE'].includes(booking.status || 'TENTATIVE')) {
+      const holds = list.filter(b => b.id !== booking.id && b.resource_id === booking.resource_id &&
+        ['CONFIRMED','TENTATIVE'].includes(b.status) && b.start_date <= booking.end_date && b.end_date >= booking.start_date);
+      for (const day of [booking.start_date, ...holds.map(b => b.start_date).filter(d => d >= booking.start_date)]) {
+        const used = holds.filter(b => b.start_date <= day && b.end_date >= day)
+          .reduce((sum,b) => sum + Math.round((b.equipment_quantity ?? 200) * 100),0);
+        if (used + Math.round(quantity * 100) > 20000) return {success:false,error:'LED wall exceeds 200 sq ft on ' + day};
+      }
+    }
+    const conflict = pooled ? null : this.checkBookingConflict(booking.resource_id, booking.start_date, booking.end_date, booking.id);
     if (conflict && (booking.status === 'CONFIRMED' || booking.status === 'TENTATIVE' || !booking.status)) {
       return {
         success: false,
@@ -1188,11 +1211,6 @@ export const officeService = {
         error: `Resource is already booked by ${conflict.customer_name} (${conflict.booking_number}) from ${conflict.start_date} to ${conflict.end_date}.`
       };
     }
-
-    const list = this.getBookings();
-    const isNew = !booking.id;
-    const resources = this.getResources();
-    const res = resources.find(r => r.id === booking.resource_id);
 
     let bookingNumber = booking.booking_number;
     if (isNew && !bookingNumber) {
@@ -1223,6 +1241,7 @@ export const officeService = {
       vehicle_service_type: booking.vehicle_service_type || res?.name || '',
       resource_id: booking.resource_id,
       resource_name: res?.name || booking.resource_name || 'Resource',
+      equipment_quantity: pooled ? quantity : null,
       start_date: booking.start_date,
       end_date: booking.end_date,
       location: booking.location || 'Kerala',

@@ -9,10 +9,10 @@ type Schedule = {companyName: string; bookings: Booking[]; resources: Resource[]
 
 export async function saveCalendarBooking(input: Partial<Booking>, version?: string) {
   if (!supabase) throw new Error('Sign in again.');
-  const {id, customer_name, company_name, customer_phone, resource_id, vehicle_service_type,
+  const {id, customer_name, company_name, customer_phone, resource_id, vehicle_service_type, equipment_quantity,
     start_date, end_date, location, driver_or_operator, status, notes} = input;
   const {data,error} = await supabase.rpc('save_calendar_booking', {p_booking: {
-    id, customer_name, company_name, customer_phone, resource_id, vehicle_service_type,
+    id, customer_name, company_name, customer_phone, resource_id, vehicle_service_type, equipment_quantity,
     start_date, end_date, location, driver_or_operator, status, notes, updated_at: version
   }});
   if (error || !data?.id) {

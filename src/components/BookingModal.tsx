@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { Booking, BookingStatus, Lead, Resource } from '../types';
 import { SERVICE_SUB_DIVISIONS } from '../types';
+import { getKolkataToday } from '../utils/dateUtils';
+import { useEquipmentStock, stockMessage } from '../hooks/useEquipmentStock';
 import { officeService } from '../services/officeService';
 
 // The calendar books only these services (the fleet it holds).
@@ -17,6 +19,7 @@ interface BookingModalProps {
   prefilledLead?: Lead | null;
   /** Start (and end) date for a new booking, e.g. the day clicked on the calendar. */
   initialDate?: string;
+  initialResourceId?: string;
   userEmail: string;
   workspaceResources?: Resource[];
   saveReservation?: typeof import('./CalendarWorkspace').saveCalendarBooking;
@@ -28,7 +31,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onClose,
   onSaved,
   prefilledLead,
-  initialDate,
+  initialDate, initialResourceId,
   workspaceResources, saveReservation,
   userEmail
 }) => {
@@ -41,6 +44,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [resourceId, setResourceId] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [quantity, setQuantity] = useState('');
   const [location, setLocation] = useState('');
   const [driverOperator, setDriverOperator] = useState('');
   const [status, setStatus] = useState<BookingStatus>('CONFIRMED');
@@ -51,6 +55,19 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const errorRef = useRef<HTMLDivElement>(null);
 
   const resources = workspaceResources ?? officeService.getResources();
+
+  const category = resources.find(r => r.id === resourceId)?.category || serviceRequired;
+  const isWall = category === 'LED Wall';
+  const needsQuantity = isWall || category === 'Lookwalker';
+  const reserves = status === 'TENTATIVE' || status === 'CONFIRMED';
+  const amount = Number(quantity);
+  const check = useEquipmentStock(isOpen && reserves && needsQuantity ? category : '', startDate, endDate, booking?.id);
+  const stock = check.stock;
+  const quantityError = needsQuantity && quantity && (!Number.isFinite(amount) || amount <= 0 ||
+    (!isWall && !Number.isInteger(amount)) || (isWall && Number(amount.toFixed(2)) !== amount))
+    ? (isWall ? 'Enter a positive area with up to two decimal places.' : 'Enter a whole number of Lookwalkers greater than zero.') : '';
+  const warning = needsQuantity && reserves && !quantityError ? stockMessage(category, amount, stock) : '';
+  useEffect(() => { setConflictError(null); }, [resourceId, quantity, startDate, endDate, status]);
 
   const groupedResources = useMemo(() => {
     const map = new Map<string, Resource[]>();
@@ -77,6 +94,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   useEffect(() => {
     setConflictError(null);
+    setQuantity(booking?.equipment_quantity == null ? '' : String(booking.equipment_quantity));
     if (booking) {
       setCustomerName(booking.customer_name);
       setCompanyName(booking.company_name || '');
@@ -114,7 +132,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       const matchedRes = resolveResource(srv, spec) || resources[0];
       setResourceId(matchedRes?.id || '');
 
-      const reqDate = prefilledLead.required_date || new Date().toISOString().split('T')[0];
+      const reqDate = prefilledLead.required_date || getKolkataToday();
       setStartDate(reqDate);
 
       const days = prefilledLead.number_of_days || 1;
@@ -130,14 +148,15 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setCustomerName('');
       setCompanyName('');
       setPhone('');
-      const defaultSrv = 'LED Van Advertising';
+      const selected = resources.find(r => r.id === initialResourceId);
+      const defaultSrv = selected?.category || 'LED Van Advertising';
       setServiceRequired(defaultSrv);
-      setVehicleServiceType('3 Side LED Van');
+      setVehicleServiceType(selected?.name || '3 Side LED Van');
       setIsCustomVehicleSpec(false);
-      const defaultRes = resolveResource(defaultSrv, '3 Side LED Van') || resources[0];
+      const defaultRes = selected || resolveResource(defaultSrv, '3 Side LED Van') || resources[0];
       setResourceId(defaultRes?.id || '');
 
-      const today = initialDate || new Date().toISOString().split('T')[0];
+      const today = initialDate || getKolkataToday();
       setStartDate(today);
       setEndDate(today);
       setLocation('Kerala');
@@ -145,9 +164,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setStatus('CONFIRMED');
       setNotes('');
     }
-  }, [booking, prefilledLead, isOpen, initialDate]);
+  }, [booking, prefilledLead, isOpen, initialDate, initialResourceId]);
 
   const handleServiceChange = (newSrv: string) => {
+    if (newSrv !== category) setQuantity('');
     setServiceRequired(newSrv);
     let nextSpec = '';
     if (newSrv === 'LED Van Advertising') {
@@ -184,6 +204,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         s.toLowerCase() === selected.category.toLowerCase() ||
         (selected.category.includes('Van') && s === 'LED Van Advertising')
       ) || selected.category;
+      if (matchedSrv !== category) setQuantity('');
       setServiceRequired(matchedSrv);
       setVehicleServiceType(selected.name);
       setIsCustomVehicleSpec(false);
@@ -214,12 +235,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
+    if (needsQuantity && (!quantity || quantityError || warning)) {
+      setConflictError(quantityError || warning || 'Enter the required quantity.');
+      return;
+    }
     saveInProgressRef.current = true;
     setIsSaving(true);
     try {
       const input = {
         id: booking?.id,
+        company_id: booking?.company_id,
         booking_number: booking?.booking_number,
+        equipment_quantity: needsQuantity ? amount : null,
         customer_name: customerName.trim(),
         company_name: companyName.trim() || undefined,
         customer_phone: phone.trim() || undefined,
@@ -252,7 +279,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     } catch (err) {
       console.error('[BookingModal] Save booking failed:', err);
       const message = err instanceof Error ? err.message : String(err);
-      alert(`Booking was not saved: ${message}`);
+      setConflictError(message);
+      requestAnimationFrame(() => errorRef.current?.scrollIntoView({ block: 'center' }));
     } finally {
       saveInProgressRef.current = false;
       setIsSaving(false);
@@ -278,7 +306,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         {/* Conflict Error Alert */}
         {conflictError && (
-          <div ref={errorRef} style={{
+          <div role="alert" ref={errorRef} style={{
             background: 'rgba(239, 68, 68, 0.1)',
             border: '2px solid #ef4444',
             borderRadius: 'var(--radius-sm)',
@@ -292,7 +320,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           }}>
             <AlertTriangle size={20} style={{ flexShrink: 0 }} />
             <div>
-              <strong>RESOURCE UNAVAILABLE:</strong> {conflictError}
+              <strong>Booking not saved.</strong> {conflictError}
             </div>
           </div>
         )}
@@ -426,6 +454,26 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </div>
           </div>
 
+          {needsQuantity && (
+            <div className="form-group" style={{padding:'0.9rem',border:'1px solid var(--border-color)',borderRadius:10,background:'var(--bg-canvas)'}}>
+              <label htmlFor="bk-quantity" className="form-label">
+                {isWall ? 'LED wall area required (sq ft)' : 'Number of Lookwalkers required'} *
+              </label>
+              <input id="bk-quantity" type="number" required min={isWall ? 0.01 : 1} step={isWall ? 0.01 : 1}
+                inputMode={isWall ? 'decimal' : 'numeric'} value={quantity}
+                placeholder={isWall ? 'e.g. 120' : 'e.g. 4'}
+                aria-describedby="bk-stock" aria-invalid={Boolean(quantityError || warning)}
+                onChange={event => setQuantity(event.target.value)} />
+              <div id="bk-stock" aria-live="polite" style={{fontSize:'0.82rem',lineHeight:1.5,marginTop:6,color:'var(--text-secondary)'}}>
+                {reserves && check.description}
+                {stock?.unmeasured && <div>An earlier booking has no quantity. Its full capacity is held until updated.</div>}
+                {(quantityError || warning) && <div role="alert" style={{display:'flex',gap:6,alignItems:'center',marginTop:6,fontWeight:700,color:'var(--text-primary)'}}>
+                  <AlertTriangle size={17} color="var(--accent-danger)" />{quantityError || warning}
+                </div>}
+              </div>
+            </div>
+          )}
+
           {/* Client Details */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem' }}>
             <div className="form-group">
@@ -523,7 +571,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             <button type="button" onClick={onClose} className="btn-secondary">
               Cancel
             </button>
-            <button type="submit" className="btn-primary" disabled={isSaving} style={{ opacity: isSaving ? 0.7 : 1, cursor: isSaving ? 'not-allowed' : 'pointer' }}>
+            <button type="submit" className="btn-primary" disabled={isSaving || Boolean(warning || quantityError)} style={{ opacity: isSaving || warning || quantityError ? 0.7 : 1, cursor: isSaving ? 'not-allowed' : 'pointer' }}>
               {isSaving ? 'Saving...' : booking ? 'Update Booking' : 'Confirm Calendar Reservation'}
             </button>
           </div>

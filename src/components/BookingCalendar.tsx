@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import type { Booking, BookingStatus, Resource } from '../types';
 import { officeService } from '../services/officeService';
 import { metricsService } from '../services/metricsService';
+import { useEquipmentStock } from '../hooks/useEquipmentStock';
+import { getKolkataToday } from '../utils/dateUtils';
 import { BookingModal } from './BookingModal';
 import { canSendBookingConfirmation, sendBookingConfirmation } from '../utils/bookingWhatsApp';
 import { 
@@ -21,6 +23,14 @@ import {
 
 // KPI card names for the calendar's three services.
 const CATEGORY_LABELS: Record<string, string> = { 'LED Van Advertising': 'LED Van', 'LED Wall': 'LED Wall Rental', 'Lookwalker': 'Lookwalker' };
+
+function equipmentLabel(booking: Booking) {
+  const service = booking.service_required || booking.resource_name;
+  if (service !== 'LED Wall' && service !== 'Lookwalker') return '';
+  if (!booking.equipment_quantity) return 'Quantity needed';
+  return service === 'LED Wall' ? `${booking.equipment_quantity} sq ft`
+    : `${booking.equipment_quantity} Lookwalker${booking.equipment_quantity === 1 ? '' : 's'}`;
+}
 
 interface BookingCalendarProps {
   role?: string;
@@ -55,8 +65,12 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const [cachedResources, setResources] = useState<Resource[]>([]);
   const bookings = workspace?.bookings ?? cachedBookings;
   const resources = workspace?.resources ?? cachedResources;
+  const today = getKolkataToday();
+  const wall = useEquipmentStock('LED Wall', today, today, undefined, bookings).stock;
+  const walkers = useEquipmentStock('Lookwalker', today, today, undefined, bookings).stock;
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
+  const [newResourceId, setNewResourceId] = useState<string>();
   const [newBookingDate, setNewBookingDate] = useState<string | undefined>(undefined);
   // The booking just saved: offers to send the customer a WhatsApp confirmation.
   const [justSaved, setJustSaved] = useState<Booking | null>(null);
@@ -84,6 +98,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
   const handleOpenAdd = (date?: string) => {
     setEditingBooking(null);
+    setNewResourceId(selectedResource === 'all' ? undefined : selectedResource);
     setNewBookingDate(date);
     setModalOpen(true);
   };
@@ -195,6 +210,12 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           const isVan = resCat.category.includes('Van') || resCat.category.includes('Truck');
           const isWall = resCat.category.includes('Wall');
           const isLookwalker = resCat.category.includes('Lookwalker');
+          const inventory = isWall ? wall : isLookwalker ? walkers : undefined;
+          const unit = isWall ? 'sq ft' : 'units';
+          const caption = isVan ? resCat.activeBookings + '/' + resCat.totalUnits + ' Booked'
+            : inventory ? inventory.used + ' ' + unit + ' reserved today' : 'Check dates when reserving';
+          const free = isVan ? resCat.availableUnits : inventory?.capacity != null
+            ? Number(Math.max(0, inventory.capacity - inventory.used).toFixed(2)) : null;
           const icon = isVan ? <Truck size={16} color="var(--brand-blue)" /> :
                        isWall ? <Layers size={16} color="#0284c7" /> :
                        isLookwalker ? <Users size={16} color="#7c3aed" /> :
@@ -214,12 +235,12 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                 {icon}
                 <div>
                   <span style={{ fontSize: '0.8125rem', fontWeight: 700, display: 'block', color: 'var(--text-primary)' }}>{CATEGORY_LABELS[resCat.category] || resCat.category}</span>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{resCat.activeBookings}/{resCat.totalUnits} Booked</span>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{caption}</span>
                 </div>
               </div>
-              <span className={`badge ${resCat.availableUnits > 0 ? 'badge-success' : 'badge-danger'}`}>
-                {resCat.availableUnits} Available
-              </span>
+              {free !== null && <span className={`badge ${free > 0 ? 'badge-success' : 'badge-danger'}`}>
+                {free} {isVan ? '' : unit} available
+              </span>}
             </div>
           );
         })}
@@ -371,11 +392,12 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
               {/* Booking Badges */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', overflowY: 'auto', maxHeight: '72px' }}>
                 {dayBookings.map(b => {
+                  const quantity = equipmentLabel(b);
                   return (
                     <div
                       key={b.id}
                       onClick={(e) => { e.stopPropagation(); handleOpenEdit(b); }}
-                      title={`${b.booking_number} · ${b.customer_name}\n${b.resource_name}\n${b.location} (${b.start_date} to ${b.end_date})`}
+                      title={`${b.booking_number} · ${b.customer_name}\n${b.resource_name}${quantity ? ' · ' + quantity : ''}\n${b.location} (${b.start_date} to ${b.end_date})`}
                       style={{
                         background: b.status === 'CONFIRMED' ? 'rgba(239,68,68,0.14)' : b.status === 'TENTATIVE' ? 'rgba(245,158,11,0.16)' : 'rgba(22,163,74,0.12)',
                         borderLeft: b.status === 'CONFIRMED' ? '3px solid #dc2626' : b.status === 'TENTATIVE' ? '3px solid #d97706' : '3px solid #16a34a',
@@ -389,7 +411,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                         textOverflow: 'ellipsis'
                       }}
                     >
-                      <strong>{b.customer_name.split(' ')[0]}</strong> · {b.resource_name.split(' ')[0]}
+                      <strong>{quantity || b.resource_name}</strong> · {b.customer_name.split(' ')[0]}
                     </div>
                   );
                 })}
@@ -447,6 +469,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                     </td>
                     <td style={{ fontSize: '0.8125rem', fontWeight: 500 }}>
                       <div>{b.resource_name}</div>
+                      {equipmentLabel(b) && <strong>{equipmentLabel(b)}</strong>}
                       {b.service_required && b.service_required !== b.resource_name && (
                         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{b.service_required}</div>
                       )}
@@ -525,6 +548,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           workspaceResources={workspace?.resources}
           saveReservation={saveReservation}
           onSaved={(saved) => { refreshData(); if (!workspace) setJustSaved(saved); }}
+          initialResourceId={editingBooking ? undefined : newResourceId}
           initialDate={editingBooking ? undefined : newBookingDate}
           userEmail={userEmail}
         />

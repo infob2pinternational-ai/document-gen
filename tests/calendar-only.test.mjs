@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const migration=readFileSync(new URL('../database/migrations/20261216000001_calendar_only.sql',import.meta.url),'utf8');
+const equipmentMigration=readFileSync(new URL('../database/migrations/20261216000002_equipment_quantities.sql',import.meta.url),'utf8');
 test('calendar editor can create and edit in one profile, never delete, open office data or read other schedules',async()=>{
  const db=new PGlite();
  const uid='00000000-0000-4000-b000-000000000001', a='00000000-0000-4000-b000-000000000002',
@@ -40,11 +41,19 @@ test('calendar editor can create and edit in one profile, never delete, open off
  values('${other}','${b}','${van}','Private','2026-12-17','2026-12-18','CONFIRMED','BKG-1001');
  `);
  await db.exec(migration);
+ await db.exec("create function public.current_app_role() returns text language sql as $$ select null::text $$");
+ // Older live jobs must hold capacity without inventing a quantity or rewriting history.
+ await db.exec(`insert into resources values ('00000000-0000-4000-b000-000000000008','${b}','Legacy','LED Wall',true);
+ insert into bookings(company_id,resource_id,start_date,end_date,status) values('${b}','00000000-0000-4000-b000-000000000008','2026-12-16','2026-12-16','CONFIRMED');`);
+ await db.exec(equipmentMigration);
  await db.exec(`insert into calendar_internal.editors values('${uid}','${a}',true);
  set test.uid='${uid}'; set role authenticated;`);
  assert.equal(await read('select is_calendar_only() v'),true);
  await assert.rejects(view(),e=>e.code==='42501');
  await db.exec("reset role;update auth.users set email_confirmed_at=now();set role authenticated;");
+ const legacy=await read("select calendar_equipment_stock('LED Wall','2026-12-16','2026-12-16') v");
+ assert.equal(legacy.used,200);
+ assert.equal(legacy.unmeasured,true);
  const initial=await view();
  assert.equal(initial.companyName,'International');
  assert.equal(initial.resources.length,1);
@@ -69,12 +78,51 @@ test('calendar editor can create and edit in one profile, never delete, open off
  assert.equal(updated.id,created.id);
  await assert.rejects(save(edit),/changed/);
  assert.deepEqual((await view()).bookings,[updated]);
+ const wall='00000000-0000-4000-b000-000000000006', walker='00000000-0000-4000-b000-000000000007';
+ await db.exec(`reset role;
+ insert into resources values ('${wall}',null,'LED Wall','LED Wall',true),('${walker}',null,'Lookwalker','Lookwalker',true);
+ set role authenticated;`);
+ const area={...input,resource_id:wall,equipment_quantity:120};
+ const stock=(except=null)=>read("select calendar_equipment_stock('LED Wall','2026-12-19','2026-12-20',$1) v",[except]);
+ await assert.rejects(save({...area,equipment_quantity:null}),/positive/);
+ await assert.rejects(save({...area,equipment_quantity:201}),/Short by 1 /);
+ await assert.rejects(stock(other),e=>e.code==='42501');
+ const first=await save({...area,end_date:'2026-12-19'});
+ const second=await save({...area,start_date:'2026-12-20',status:'TENTATIVE'});
+ assert.equal((await stock()).used,120,'separate dates must not add together');
+ const rest=await save({...area,equipment_quantity:80});
+ assert.equal((await stock()).used,200);
+ assert.equal((await stock(rest.id)).used,120);
+ assert.equal((await view()).bookings.find(x=>x.id===rest.id).equipment_quantity,80);
+ await assert.rejects(save({...area,equipment_quantity:1}),/Short by 1 /);
+ const changed=await save({...area,id:rest.id,updated_at:rest.updated_at,equipment_quantity:50});
+ assert.equal(changed.equipment_quantity,50);
+ assert.equal((await stock()).used,170);
+ await save({...area,id:first.id,updated_at:first.updated_at,status:'CANCELLED'});
+ await save({...area,id:second.id,updated_at:second.updated_at,status:'COMPLETED'});
+ assert.equal((await stock()).used,50);
+ const units={...input,resource_id:walker,equipment_quantity:2};
+ await assert.rejects(save({...units,equipment_quantity:1.5}),/whole number/);
+ await assert.rejects(save({...units,equipment_quantity:0}),/positive/);
+ const group=await save(units);
+ assert.equal(group.equipment_quantity,2);
+ await db.exec('reset role');
+ await assert.rejects(db.query(`insert into bookings(company_id,resource_id,start_date,end_date,status,equipment_quantity)
+ values($1,$2,'2026-12-20','2026-12-21','CONFIRMED',151)`,[b,wall]),/Short by 1 /);
+ await db.query(`insert into bookings(company_id,resource_id,start_date,end_date,status,equipment_quantity)
+ values($1,$2,'2026-12-20','2026-12-21','CONFIRMED',150)`,[b,wall]);
+ await db.exec('set role authenticated');
+ assert.equal((await stock()).used,200);
+ assert.equal((await stock()).peak_date,'2026-12-20');
+ assert.ok((await view()).bookings.every(item=>item.company_id===a));
+ await assert.rejects(save({...area,equipment_quantity:1}),/Short by 1 /);
  await db.exec("reset role;update calendar_internal.editors set active=false;set role authenticated;");
  await assert.rejects(view(),e=>e.code==='42501');
  await assert.rejects(save(input),e=>e.code==='42501');
  assert.equal(await read('select count(*)::int v from bookings'),0);
  await db.exec("set test.uid='"+other+"'");
- assert.equal(await read('select count(*)::int v from bookings'),2);
+ assert.equal(await read('select count(*)::int v from bookings'),8);
+ await assert.rejects(stock(),e=>e.code==='42501');
  assert.equal(await read('select count(*)::int v from expenses'),1);
  await assert.rejects(view(),e=>e.code==='42501');
  await db.exec('reset role;set role anon;');
