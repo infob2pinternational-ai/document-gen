@@ -308,7 +308,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           <div
             key={d}
             style={{
-              background: '#f8fafc',
+              background: 'var(--bg-canvas)',
               padding: '0.5rem',
               textAlign: 'center',
               fontWeight: 700,
@@ -323,7 +323,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
         {/* Empty cells before month start */}
         {Array.from({ length: firstDayIndex }).map((_, idx) => (
-          <div key={`empty-${idx}`} style={{ background: '#ffffff', minHeight: '95px', opacity: 0.3 }} />
+          <div key={`empty-${idx}`} style={{ background: 'var(--bg-card)', minHeight: '95px', opacity: 0.3 }} />
         ))}
 
         {/* Days in Month */}
@@ -340,7 +340,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
               title="Click to add a booking on this date"
               style={{
                 cursor: 'pointer',
-                background: isToday ? '#eff6ff' : '#ffffff',
+                background: isToday ? 'color-mix(in srgb, var(--accent-primary) 10%, var(--bg-card))' : 'var(--bg-card)',
                 minHeight: '100px',
                 padding: '0.4rem',
                 display: 'flex',
@@ -377,7 +377,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                       onClick={(e) => { e.stopPropagation(); handleOpenEdit(b); }}
                       title={`${b.booking_number} · ${b.customer_name}\n${b.resource_name}\n${b.location} (${b.start_date} to ${b.end_date})`}
                       style={{
-                        background: b.status === 'CONFIRMED' ? '#fee2e2' : b.status === 'TENTATIVE' ? '#fef3c7' : '#f0fdf4',
+                        background: b.status === 'CONFIRMED' ? 'rgba(239,68,68,0.14)' : b.status === 'TENTATIVE' ? 'rgba(245,158,11,0.16)' : 'rgba(22,163,74,0.12)',
                         borderLeft: b.status === 'CONFIRMED' ? '3px solid #dc2626' : b.status === 'TENTATIVE' ? '3px solid #d97706' : '3px solid #16a34a',
                         color: 'var(--text-primary)',
                         padding: '0.15rem 0.3rem',
@@ -438,7 +438,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
 
                 return (
                   <tr key={b.id} onClick={() => handleOpenEdit(b)} style={{ cursor: 'pointer' }}>
-                    <td className="mono" style={{ fontWeight: 700, color: 'var(--brand-navy)' }}>
+                    <td className="mono" style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
                       {b.booking_number}
                     </td>
                     <td>
