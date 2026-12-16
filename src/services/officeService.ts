@@ -244,6 +244,7 @@ function sanitizeOfficeRowForSupabase(table: CrmOfficeTable, row: any) {
       customer_name: row.customer_name || 'Customer',
       resource_id: row.resource_id,
       equipment_quantity: row.equipment_quantity ?? null,
+      stock_confirmation: row.stock_confirmation ?? null,
       start_date: row.start_date,
       end_date: row.end_date,
       status: row.status || 'CONFIRMED',
@@ -1194,13 +1195,23 @@ export const officeService = {
       return { success: false, error: 'Enter a valid equipment quantity.' };
     }
     // Cloud writes use the stock trigger, including reservations outside this browser's cache.
-    if (pooled && !supabase && category === 'LED Wall' && ['CONFIRMED','TENTATIVE'].includes(booking.status || 'TENTATIVE')) {
+    if (pooled && !supabase && ['CONFIRMED','TENTATIVE'].includes(booking.status || 'TENTATIVE')) {
+      const capacity = category === 'LED Wall' ? 200 : 2;
+      let peak = 0;
+      let peakDate = booking.start_date;
       const holds = list.filter(b => b.id !== booking.id && b.resource_id === booking.resource_id &&
         ['CONFIRMED','TENTATIVE'].includes(b.status) && b.start_date <= booking.end_date && b.end_date >= booking.start_date);
       for (const day of [booking.start_date, ...holds.map(b => b.start_date).filter(d => d >= booking.start_date)]) {
         const used = holds.filter(b => b.start_date <= day && b.end_date >= day)
-          .reduce((sum,b) => sum + Math.round((b.equipment_quantity ?? 200) * 100),0);
-        if (used + Math.round(quantity * 100) > 20000) return {success:false,error:'LED wall exceeds 200 sq ft on ' + day};
+          .reduce((sum,b) => sum + Math.round((b.equipment_quantity ?? capacity) * 100),0);
+        if (used > peak) { peak = used; peakDate = day; }
+      }
+      const short = (peak + Math.round(quantity * 100) - capacity * 100) / 100;
+      if (short > 0) {
+        const unit = category === 'LED Wall' ? 'sq ft' : 'Lookwalker units';
+        if (!window.confirm('Short by ' + short + ' ' + unit + ' on ' + peakDate + '. Save this booking despite the shortage?')) {
+          return {success:false,error:'Booking not saved.'};
+        }
       }
     }
     const conflict = pooled ? null : this.checkBookingConflict(booking.resource_id, booking.start_date, booking.end_date, booking.id);
@@ -1242,6 +1253,7 @@ export const officeService = {
       resource_id: booking.resource_id,
       resource_name: res?.name || booking.resource_name || 'Resource',
       equipment_quantity: pooled ? quantity : null,
+      stock_confirmation: pooled ? booking.stock_confirmation ?? null : null,
       start_date: booking.start_date,
       end_date: booking.end_date,
       location: booking.location || 'Kerala',

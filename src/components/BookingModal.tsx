@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Booking, BookingStatus, Lead, Resource } from '../types';
 import { SERVICE_SUB_DIVISIONS } from '../types';
 import { getKolkataToday } from '../utils/dateUtils';
-import { useEquipmentStock, stockMessage } from '../hooks/useEquipmentStock';
+import { useEquipmentStock, stockMessage, shortage } from '../hooks/useEquipmentStock';
 import { officeService } from '../services/officeService';
 
 // The calendar books only these services (the fleet it holds).
@@ -235,14 +235,31 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
-    if (needsQuantity && (!quantity || quantityError || warning)) {
-      setConflictError(quantityError || warning || 'Enter the required quantity.');
+    if (needsQuantity && (!quantity || quantityError)) {
+      setConflictError(quantityError || 'Enter the required quantity.');
       return;
     }
     saveInProgressRef.current = true;
     setIsSaving(true);
     try {
+      let stock_confirmation: Booking['stock_confirmation'] = null;
+      if (needsQuantity && reserves) {
+        // Confirm against a fresh read, even when the preview is still loading.
+        const latest = await check.refresh();
+        if (latest) {
+          const message = stockMessage(category, amount, latest);
+          if (message) {
+            const note = latest.unmeasured ? ' An earlier booking has no quantity, so its full capacity is held.' : '';
+            if (!window.confirm(message + note + '\n\nSave this booking despite the shortage?')) return;
+            stock_confirmation = {
+              category, start: startDate, end: endDate, quantity: amount,
+              peak_date: latest.peak_date, short_by: shortage(category,amount,latest)
+            };
+          }
+        }
+      }
       const input = {
+        stock_confirmation,
         id: booking?.id,
         company_id: booking?.company_id,
         booking_number: booking?.booking_number,
@@ -462,7 +479,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <input id="bk-quantity" type="number" required min={isWall ? 0.01 : 1} step={isWall ? 0.01 : 1}
                 inputMode={isWall ? 'decimal' : 'numeric'} value={quantity}
                 placeholder={isWall ? 'e.g. 120' : 'e.g. 4'}
-                aria-describedby="bk-stock" aria-invalid={Boolean(quantityError || warning)}
+                aria-describedby="bk-stock" aria-invalid={Boolean(quantityError)}
                 onChange={event => setQuantity(event.target.value)} />
               <div id="bk-stock" aria-live="polite" style={{fontSize:'0.82rem',lineHeight:1.5,marginTop:6,color:'var(--text-secondary)'}}>
                 {reserves && check.description}
@@ -571,8 +588,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             <button type="button" onClick={onClose} className="btn-secondary">
               Cancel
             </button>
-            <button type="submit" className="btn-primary" disabled={isSaving || Boolean(warning || quantityError)} style={{ opacity: isSaving || warning || quantityError ? 0.7 : 1, cursor: isSaving ? 'not-allowed' : 'pointer' }}>
-              {isSaving ? 'Saving...' : booking ? 'Update Booking' : 'Confirm Calendar Reservation'}
+            <button type="submit" className="btn-primary" disabled={isSaving || Boolean(quantityError)} style={{ opacity: isSaving || quantityError ? 0.7 : 1, cursor: isSaving ? 'not-allowed' : 'pointer' }}>
+              {isSaving ? 'Saving...' : warning ? 'Review shortage' : booking ? 'Update Booking' : 'Confirm Calendar Reservation'}
             </button>
           </div>
 

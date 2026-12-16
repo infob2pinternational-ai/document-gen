@@ -367,6 +367,9 @@ export interface Resource {
 export interface Booking {
   /** LED wall area in sq ft or whole Lookwalker units. Absent for vans and legacy bookings. */
   equipment_quantity?: number | null;
+  stock_confirmation?: {
+    category: string; start: string; end: string; quantity: number; peak_date: string; short_by: number;
+  } | null;
   id: string;
   booking_number: string; // e.g. BKG-1001
   company_id: string;

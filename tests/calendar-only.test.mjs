@@ -46,6 +46,7 @@ test('calendar editor can create and edit in one profile, never delete, open off
  await db.exec(`insert into resources values ('00000000-0000-4000-b000-000000000008','${b}','Legacy','LED Wall',true);
  insert into bookings(company_id,resource_id,start_date,end_date,status) values('${b}','00000000-0000-4000-b000-000000000008','2026-12-16','2026-12-16','CONFIRMED');`);
  await db.exec(equipmentMigration);
+ await db.exec(readFileSync(new URL('../database/migrations/20261216000003_confirm_equipment_shortages.sql',import.meta.url),'utf8'));
  await db.exec(`insert into calendar_internal.editors values('${uid}','${a}',true);
  set test.uid='${uid}'; set role authenticated;`);
  assert.equal(await read('select is_calendar_only() v'),true);
@@ -106,6 +107,17 @@ test('calendar editor can create and edit in one profile, never delete, open off
  await assert.rejects(save({...units,equipment_quantity:0}),/positive/);
  const group=await save(units);
  assert.equal(group.equipment_quantity,2);
+ const walkers=()=>read("select calendar_equipment_stock('Lookwalker','2026-12-19','2026-12-20') v");
+ assert.equal((await walkers()).capacity,2);
+ const ack={category:'Lookwalker',start:input.start_date,end:input.end_date,quantity:1,peak_date:input.start_date,short_by:1};
+ const extra={...units,equipment_quantity:1};
+ await assert.rejects(save(extra),/Short by 1 /);
+ const over=await save({...extra,stock_confirmation:ack});
+ assert.equal((await walkers()).used,3);
+ await assert.rejects(save({...extra,stock_confirmation:ack}),/Short by 2 /);
+ await assert.rejects(save({...extra,id:over.id,updated_at:over.updated_at}),/Short by 1 /);
+ await save({...extra,id:over.id,updated_at:over.updated_at,status:'CANCELLED'});
+ assert.equal((await walkers()).used,2);
  await db.exec('reset role');
  await assert.rejects(db.query(`insert into bookings(company_id,resource_id,start_date,end_date,status,equipment_quantity)
  values($1,$2,'2026-12-20','2026-12-21','CONFIRMED',151)`,[b,wall]),/Short by 1 /);
@@ -116,12 +128,25 @@ test('calendar editor can create and edit in one profile, never delete, open off
  assert.equal((await stock()).peak_date,'2026-12-20');
  assert.ok((await view()).bookings.every(item=>item.company_id===a));
  await assert.rejects(save({...area,equipment_quantity:1}),/Short by 1 /);
+ const wallAck={...ack,category:'LED Wall',peak_date:'2026-12-20',quantity:10.5,short_by:10.5};
+ await assert.rejects(save({...area,equipment_quantity:10.5,stock_confirmation:{...wallAck,peak_date:'2026-12-19'}}),/Short by 10.5 /);
+ await save({...area,equipment_quantity:10.5,stock_confirmation:wallAck});
+ assert.equal((await stock()).used,210.5);
+ // Exercise the office upsert, including both insert and update triggers.
+ await db.exec('reset role');
+ const upsert=(confirmation)=>db.query(`insert into bookings(id,company_id,resource_id,start_date,end_date,status,equipment_quantity,stock_confirmation)
+ values($1,$2,$3,'2026-12-19','2026-12-20','CONFIRMED',1,$4)
+ on conflict(id) do update set status=excluded.status,equipment_quantity=excluded.equipment_quantity,stock_confirmation=excluded.stock_confirmation`,
+ [over.id,a,walker,confirmation]);
+ await assert.rejects(upsert(null),/Short by 1 /);
+ await upsert(ack);
+ assert.equal(await read("select count(*)::int v from bookings where stock_confirmation is not null"),2);
  await db.exec("reset role;update calendar_internal.editors set active=false;set role authenticated;");
  await assert.rejects(view(),e=>e.code==='42501');
  await assert.rejects(save(input),e=>e.code==='42501');
  assert.equal(await read('select count(*)::int v from bookings'),0);
  await db.exec("set test.uid='"+other+"'");
- assert.equal(await read('select count(*)::int v from bookings'),8);
+ assert.equal(await read('select count(*)::int v from bookings'),10);
  await assert.rejects(stock(),e=>e.code==='42501');
  assert.equal(await read('select count(*)::int v from expenses'),1);
  await assert.rejects(view(),e=>e.code==='42501');
