@@ -24,6 +24,9 @@ const CATEGORY_LABELS: Record<string, string> = { 'LED Van Advertising': 'LED Va
 
 interface BookingCalendarProps {
   role?: string;
+  workspace?: { bookings: Booking[]; resources: Resource[] };
+  onRefresh?: () => void;
+  saveReservation?: typeof import('./CalendarWorkspace').saveCalendarBooking;
   userEmail?: string;
   /** Active profile name, used in the WhatsApp confirmation. */
   companyName?: string;
@@ -38,6 +41,7 @@ const STATUS_CONFIG: Record<BookingStatus, { label: string; badgeClass: string; 
 };
 
 export const BookingCalendar: React.FC<BookingCalendarProps> = ({
+  workspace, onRefresh, saveReservation,
   userEmail = 'owner@b2p.com',
   companyName = '',
   onOpenLead: _onOpenLead
@@ -47,8 +51,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
   
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [resources, setResources] = useState<Resource[]>([]);
+  const [cachedBookings, setBookings] = useState<Booking[]>([]);
+  const [cachedResources, setResources] = useState<Resource[]>([]);
+  const bookings = workspace?.bookings ?? cachedBookings;
+  const resources = workspace?.resources ?? cachedResources;
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
   const [newBookingDate, setNewBookingDate] = useState<string | undefined>(undefined);
@@ -56,15 +62,17 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const [justSaved, setJustSaved] = useState<Booking | null>(null);
 
   const refreshData = () => {
+    if (workspace) { onRefresh?.(); return; }
     setBookings(officeService.getBookings());
     setResources(officeService.getResources());
   };
 
   useEffect(() => {
+    if (workspace) return;
     refreshData();
     const unsub = metricsService.subscribe(refreshData);
     return unsub;
-  }, []);
+  }, [workspace]);
 
   const handlePrevMonth = () => {
     setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
@@ -86,6 +94,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   };
 
   const handleDelete = async (id: string, bNum: string) => {
+    if (workspace) return;
     if (window.confirm(`Delete booking ${bNum}? This will release the resource calendar slot.`)) {
       try {
         await officeService.deleteBooking(id);
@@ -125,7 +134,19 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     return filteredBookings.filter(b => dayStr >= b.start_date && dayStr <= b.end_date);
   };
 
-  const counts = metricsService.getBookingCounts();
+  const counts = workspace ? {
+    total: bookings.length,
+    tentative: bookings.filter(b => b.status === 'TENTATIVE').length,
+    confirmed: bookings.filter(b => b.status === 'CONFIRMED').length,
+    completed: bookings.filter(b => b.status === 'COMPLETED').length,
+    cancelled: bookings.filter(b => b.status === 'CANCELLED').length,
+    resourceAvailability: Object.keys(CATEGORY_LABELS).map(category => {
+      const units = resources.filter(r => r.category === category);
+      const activeBookings = units.filter(r => bookings.some(b => b.resource_id === r.id &&
+        (b.status === 'CONFIRMED' || b.status === 'TENTATIVE'))).length;
+      return {category, totalUnits: units.length, activeBookings, availableUnits: units.length - activeBookings};
+    })
+  } : metricsService.getBookingCounts();
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -149,7 +170,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             </span>
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', marginTop: '0.2rem' }}>
-            Live scheduling and conflict prevention for LED Vans, LED Walls, and Lookwalker crews.
+            {workspace ? 'Counts cover this company only. Shared fleet availability is checked when you save.' : 'Live scheduling and conflict prevention for LED Vans, LED Walls, and Lookwalker crews.'}
           </p>
         </div>
 
@@ -441,7 +462,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                     </td>
                     <td onClick={(e) => e.stopPropagation()} style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
-                        {canSendBookingConfirmation(b) && (
+                        {!workspace && canSendBookingConfirmation(b) && (
                           <button onClick={() => sendBookingConfirmation(b, companyName)} className="btn-ghost" style={{ padding: '0.3rem', color: '#16a34a' }} title="Send confirmation on WhatsApp">
                             <MessageCircle size={13} />
                           </button>
@@ -449,9 +470,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                         <button onClick={() => handleOpenEdit(b)} className="btn-ghost" style={{ padding: '0.3rem' }} title="Edit">
                           <Edit size={13} />
                         </button>
-                        <button onClick={() => handleDelete(b.id, b.booking_number)} className="btn-ghost" style={{ padding: '0.3rem', color: 'var(--accent-danger)' }} title="Delete">
+                        {!workspace && <button onClick={() => handleDelete(b.id, b.booking_number)} className="btn-ghost" style={{ padding: '0.3rem', color: 'var(--accent-danger)' }} title="Delete">
                           <Trash2 size={13} />
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
@@ -501,7 +522,9 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
           booking={editingBooking}
           isOpen={modalOpen}
           onClose={() => setModalOpen(false)}
-          onSaved={(saved) => { refreshData(); setJustSaved(saved); }}
+          workspaceResources={workspace?.resources}
+          saveReservation={saveReservation}
+          onSaved={(saved) => { refreshData(); if (!workspace) setJustSaved(saved); }}
           initialDate={editingBooking ? undefined : newBookingDate}
           userEmail={userEmail}
         />

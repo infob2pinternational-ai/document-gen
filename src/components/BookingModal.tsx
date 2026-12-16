@@ -18,6 +18,8 @@ interface BookingModalProps {
   /** Start (and end) date for a new booking, e.g. the day clicked on the calendar. */
   initialDate?: string;
   userEmail: string;
+  workspaceResources?: Resource[];
+  saveReservation?: typeof import('./CalendarWorkspace').saveCalendarBooking;
 }
 
 export const BookingModal: React.FC<BookingModalProps> = ({
@@ -27,6 +29,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onSaved,
   prefilledLead,
   initialDate,
+  workspaceResources, saveReservation,
   userEmail
 }) => {
   const [customerName, setCustomerName] = useState('');
@@ -47,7 +50,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const saveInProgressRef = useRef(false);
   const errorRef = useRef<HTMLDivElement>(null);
 
-  const resources = officeService.getResources();
+  const resources = workspaceResources ?? officeService.getResources();
 
   const groupedResources = useMemo(() => {
     const map = new Map<string, Resource[]>();
@@ -214,7 +217,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     saveInProgressRef.current = true;
     setIsSaving(true);
     try {
-      const res = await officeService.saveBooking({
+      const input = {
         id: booking?.id,
         booking_number: booking?.booking_number,
         customer_name: customerName.trim(),
@@ -231,7 +234,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         driver_or_operator: driverOperator.trim() || undefined,
         status,
         notes: notes.trim() || undefined
-      }, userEmail);
+      };
+      const res = saveReservation
+        ? await saveReservation(input, booking?.updated_at)
+        : await officeService.saveBooking(input, userEmail);
 
       if (!res.success) {
         setConflictError(res.error || 'Resource conflict detected.');
@@ -450,7 +456,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <input
                 id="bk-phone"
                 type="tel"
-                placeholder="e.g. 9847012345"
+                placeholder="Customer phone number"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />

@@ -1,4 +1,5 @@
 import { canEditDocument } from '../utils/documentAccess';
+import { CalendarWorkspace } from '../components/CalendarWorkspace';
 import { useAppRole } from '../hooks/useAppRole';
 import React, { useState, useEffect } from 'react';
 import type { CompanyProfile, Document, Customer, Service } from '../types';
@@ -157,8 +158,8 @@ export const OwnerApp: React.FC = () => {
   // Field salespeople have no office data to load (the database returns none to them).
   const isFieldSales = shouldShowFieldSales(user?.id, verifiedAccess.verified, verifiedAccess.role);
   useEffect(() => {
-    if (user && !isFieldSales) loadOwnerData();
-  }, [user, isFieldSales]);
+    if (user && verifiedAccess.verified && !isFieldSales) loadOwnerData();
+  }, [user, isFieldSales, verifiedAccess.verified]);
 
   // Phase 5: native push registration + tap-to-deep-link, once we know
   // which company profile to register the device token against.
@@ -238,6 +239,7 @@ export const OwnerApp: React.FC = () => {
     }
     return <Login onLoggedIn={() => { /* handled by onAuthStateChange */ }} />;
   }
+  if (verifiedAccess.calendarOnly) return <CalendarWorkspace key={user.id} onLogout={signOut} />;
   if (isFieldSales) {
     return <FieldSalesApp userId={user.id} userEmail={user.email || ''} role="sales" onLogout={signOut} />;
   }

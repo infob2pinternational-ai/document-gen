@@ -38,6 +38,7 @@ const ComparisonPreview = lazy(() => import('./components/comparison/ComparisonP
 const Leads = lazy(() => import('./components/Leads').then(m => ({ default: m.Leads })));
 const LeadDetailModal = lazy(() => import('./components/LeadDetailModal').then(m => ({ default: m.LeadDetailModal })));
 const OwnerDashboard = lazy(() => import('./components/OwnerDashboard').then(m => ({ default: m.OwnerDashboard })));
+const CalendarWorkspace = lazy(() => import('./components/CalendarWorkspace').then(m => ({default: m.CalendarWorkspace})));
 const BookingCalendar = lazy(() => import('./components/BookingCalendar').then(m => ({ default: m.BookingCalendar })));
 const FollowUps = lazy(() => import('./components/FollowUps').then(m => ({ default: m.FollowUps })));
 const MyDay = lazy(() => import('./components/MyDay').then(m => ({ default: m.MyDay })));
@@ -156,7 +157,7 @@ function App() {
   const [newProfileCurrency, setNewProfileCurrency] = useState('INR');
 
   // Supabase Auth States
-  const [user, setUser] = useState<any>(null);
+  const [sessionUser, setUser] = useState<any>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showPasswordResetModal, setShowPasswordResetModal] = useState(false);
   const [newPassword, setNewPassword] = useState('');
@@ -171,7 +172,9 @@ function App() {
   const [publicViewLoading, setPublicViewLoading] = useState(false);
   const [publicViewError, setPublicViewError] = useState('');
 
-  const verifiedAccess = useAppRole(user?.id);
+  const verifiedAccess = useAppRole(sessionUser?.id);
+  // Do not mount office data loaders, reminders or background sync for calendar editors.
+  const user = verifiedAccess.verified ? sessionUser : null;
   const isOwner = verifiedAccess.role === 'owner';
   const canUseEmail = isOwner || verifiedAccess.role === 'admin' || (verifiedAccess.verified && isAdditionalEmailUser(user?.email));
   const isItAdmin = verifiedAccess.role === 'admin';
@@ -282,10 +285,10 @@ function App() {
   // interval in between. No-ops entirely in offline/local mode (no
   // Supabase configured), since the sync queue lives in Postgres.
   useEffect(() => {
-    if (!isSupabaseConfigured()) return;
+    if (!isSupabaseConfigured() || !user) return;
     startBrowserWorker();
     return () => stopBrowserWorker();
-  }, []);
+  }, [user?.id]);
 
   // Detect Public Share URL Parameter or Path Routing
   useEffect(() => {
@@ -448,7 +451,7 @@ function App() {
   // doesn't leave a company's billing data open indefinitely. Local
   // (non-cloud) sandbox usage is unaffected.
   useEffect(() => {
-    if (!user) return;
+    if (!sessionUser) return;
     const IDLE_LIMIT_MS = 30 * 60 * 1000;
     let idleTimer: ReturnType<typeof setTimeout>;
 
@@ -467,7 +470,7 @@ function App() {
       clearTimeout(idleTimer);
       activityEvents.forEach(evt => window.removeEventListener(evt, resetIdleTimer));
     };
-  }, [user]);
+  }, [sessionUser]);
 
   // Real-time listener for document approvals and state sync
   useEffect(() => {
@@ -1170,6 +1173,10 @@ function App() {
     }
   };
 
+  if (sessionUser && verifiedAccess.calendarOnly) {
+    return <CalendarWorkspace key={sessionUser.id} onLogout={handleLogout} />;
+  }
+
   // Render Public Share Document View if parameter is present
   if (publicViewDocId) {
     if (publicViewLoading) {
@@ -1241,13 +1248,21 @@ function App() {
   // Field salespeople get their own simple screens instead of the office CRM. Which screens are shown is a
   // display decision only; the database authorises every call from the signed-in session.
   if (isSupabaseConfigured() && !publicViewDocId) {
-    const offlineSalesperson = !user ? offlineFieldSalesIdentity() : null;
+    const offlineSalesperson = !sessionUser ? offlineFieldSalesIdentity() : null;
     if (offlineSalesperson) {
       return <FieldSalesApp userId={offlineSalesperson.userId} userEmail={offlineSalesperson.email} role="sales" onLogout={handleLogout} />;
     }
-    if (user && shouldShowFieldSales(user.id, verifiedAccess.verified, verifiedAccess.role)) {
-      return <FieldSalesApp userId={user.id} userEmail={user.email || ''} role="sales" onLogout={handleLogout} />;
+    if (sessionUser && shouldShowFieldSales(sessionUser.id, verifiedAccess.verified, verifiedAccess.role)) {
+      return <FieldSalesApp userId={sessionUser.id} userEmail={sessionUser.email || ''} role="sales" onLogout={handleLogout} />;
     }
+  }
+
+  if (isSupabaseConfigured() && sessionUser && !verifiedAccess.verified) {
+    return <div role="alert" style={{ padding: '2rem' }}>
+      <p>{verifiedAccess.error || 'Checking office access…'}</p>
+      <button onClick={() => window.location.reload()}>Retry</button>
+      <button onClick={() => supabase?.auth.signOut()}>Sign out</button>
+    </div>;
   }
 
   // If Supabase credentials exist and user is not authenticated: Show AuthPanel (forced)
@@ -1405,13 +1420,6 @@ function App() {
     );
   }
 
-  if (isSupabaseConfigured() && user && !verifiedAccess.verified) {
-    return <div role="alert" style={{ padding: '2rem' }}>
-      <p>{verifiedAccess.error || 'Checking office access…'}</p>
-      <button onClick={() => window.location.reload()}>Retry</button>
-      <button onClick={() => supabase?.auth.signOut()}>Sign out</button>
-    </div>;
-  }
 
   return (
     <div className="app-container">
@@ -1531,7 +1539,7 @@ function App() {
                 <span>Saturday Backup Reminder (5:00 PM)</span>
               </div>
               <p style={{ margin: '0.35rem 0 0 0', fontSize: '0.85rem', color: '#cbd5e1', lineHeight: '1.4' }}>
-                It's Saturday 5:00 PM! Back up your weekly documents to Google Drive (<strong>info.b2pinternational@gmail.com</strong>) or download a local ZIP file.
+                It's Saturday 5:00 PM! Back up your weekly documents to the configured Google Drive account or download a local ZIP file.
               </p>
             </div>
             <button
@@ -1592,7 +1600,7 @@ function App() {
                 if (activeProfile?.google_sheets_url) {
                   const res = await dbService.syncBackupToGoogleDrive(activeProfile.google_sheets_url);
                   if (res.success) {
-                    alert('Weekly backup successfully saved to info.b2pinternational@gmail.com Google Drive ("B2P Document Backups" folder)!');
+                    alert('Weekly backup successfully saved to Google Drive ("B2P Document Backups" folder)!');
                     handleDismissSaturdayReminder();
                   } else {
                     alert('Failed to sync to Google Drive: ' + (res.error || 'Unknown error.'));
