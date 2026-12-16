@@ -4,6 +4,7 @@ import { officeService } from '../services/officeService';
 import { metricsService } from '../services/metricsService';
 import { useEquipmentStock } from '../hooks/useEquipmentStock';
 import { getKolkataToday } from '../utils/dateUtils';
+import { BookingDeleteDialog } from './BookingDeleteDialog';
 import { BookingModal } from './BookingModal';
 import { BookingConfirmationDialog } from './BookingConfirmationDialog';
 import { canSendBookingConfirmation } from '../utils/bookingWhatsApp';
@@ -69,6 +70,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
   const wall = useEquipmentStock('LED Wall', today, today, undefined, bookings).stock;
   const walkers = useEquipmentStock('Lookwalker', today, today, undefined, bookings).stock;
   const [modalOpen, setModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Booking | null>(null);
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
   const [newResourceId, setNewResourceId] = useState<string>();
   const [newBookingDate, setNewBookingDate] = useState<string | undefined>(undefined);
@@ -107,16 +109,13 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
     setModalOpen(true);
   };
 
-  const handleDelete = async (id: string, bNum: string) => {
-    if (workspace) return;
-    if (window.confirm(`Delete booking ${bNum}? This will release the resource calendar slot.`)) {
-      try {
-        await officeService.deleteBooking(id);
-        refreshData();
-      } catch (err: any) {
-        alert(err.message || 'Failed to delete booking.');
-      }
-    }
+  const handleDelete = async () => {
+    if (!deleteTarget || workspace) return;
+    await officeService.deleteBooking(deleteTarget.id, deleteTarget.updated_at);
+    setDeleteTarget(null);
+    setModalOpen(false);
+    setEditingBooking(null);
+    refreshData();
   };
 
   // Calendar calculations
@@ -492,8 +491,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                         <button onClick={() => handleOpenEdit(b)} className="btn-ghost" style={{ padding: '0.3rem' }} title="Edit">
                           <Edit size={13} />
                         </button>
-                        {!workspace && <button onClick={() => handleDelete(b.id, b.booking_number)} className="btn-ghost" style={{ padding: '0.3rem', color: 'var(--accent-danger)' }} title="Delete">
-                          <Trash2 size={13} />
+                        {!workspace && <button onClick={() => setDeleteTarget(b)} className="btn-ghost" style={{ padding: '0.3rem', color: 'var(--accent-danger)' }} title="Delete booking" aria-label={`Delete booking ${b.booking_number}`}>
+                          <Trash2 size={16} /> Delete
                         </button>}
                       </div>
                     </td>
@@ -510,10 +509,18 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
         profiles={profiles} activeProfile={activeProfile} onClose={() => setShare(null)}
       />}
 
+      {!workspace && deleteTarget && <BookingDeleteDialog
+        booking={deleteTarget}
+        company={profiles.find(p => p.id === deleteTarget.company_id)?.name}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={handleDelete}
+      />}
+
       {/* Booking Modal */}
       {modalOpen && (
         <BookingModal
           booking={editingBooking}
+          onDelete={workspace ? undefined : setDeleteTarget}
           isOpen={modalOpen}
           onClose={() => setModalOpen(false)}
           workspaceResources={workspace?.resources}

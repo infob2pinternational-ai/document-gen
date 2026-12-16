@@ -130,7 +130,7 @@ test('calendar editor can create and edit in one profile, never delete, open off
  await assert.rejects(save({...area,equipment_quantity:1}),/Short by 1 /);
  const wallAck={...ack,category:'LED Wall',peak_date:'2026-12-20',quantity:10.5,short_by:10.5};
  await assert.rejects(save({...area,equipment_quantity:10.5,stock_confirmation:{...wallAck,peak_date:'2026-12-19'}}),/Short by 10.5 /);
- await save({...area,equipment_quantity:10.5,stock_confirmation:wallAck});
+ const extraWall=await save({...area,equipment_quantity:10.5,stock_confirmation:wallAck});
  assert.equal((await stock()).used,210.5);
  // Exercise the office upsert, including both insert and update triggers.
  await db.exec('reset role');
@@ -141,12 +141,21 @@ test('calendar editor can create and edit in one profile, never delete, open off
  await assert.rejects(upsert(null),/Short by 1 /);
  await upsert(ack);
  assert.equal(await read("select count(*)::int v from bookings where stock_confirmation is not null"),2);
+ // Releasing one reservation does not affect others, even on shared dates.
+ await db.exec('set role authenticated');
+ assert.equal((await db.query('delete from bookings where id=$1 returning id',[extraWall.id])).rows.length,0);
+ assert.equal((await stock()).used,210.5);
+ await db.exec('reset role');
+ assert.equal((await db.query('delete from bookings where id=$1 and updated_at=$2 returning id',[extraWall.id,extraWall.updated_at])).rows.length,1);
+ await db.exec('set role authenticated');
+ assert.equal((await stock()).used,200);
+ assert.equal((await walkers()).used,3);
  await db.exec("reset role;update calendar_internal.editors set active=false;set role authenticated;");
  await assert.rejects(view(),e=>e.code==='42501');
  await assert.rejects(save(input),e=>e.code==='42501');
  assert.equal(await read('select count(*)::int v from bookings'),0);
  await db.exec("set test.uid='"+other+"'");
- assert.equal(await read('select count(*)::int v from bookings'),10);
+ assert.equal(await read('select count(*)::int v from bookings'),9);
  await assert.rejects(stock(),e=>e.code==='42501');
  assert.equal(await read('select count(*)::int v from expenses'),1);
  await assert.rejects(view(),e=>e.code==='42501');

@@ -9,13 +9,14 @@ import { officeService } from '../services/officeService';
 // The calendar books only these services (the fleet it holds).
 const SERVICE_OPTIONS = ['LED Van Advertising', 'LED Wall', 'Lookwalker'];
 const SERVICE_LABELS: Record<string, string> = { 'LED Van Advertising': 'LED Van', 'LED Wall': 'LED Wall Rental', 'Lookwalker': 'Lookwalker' };
-import { X, Calendar, AlertTriangle } from 'lucide-react';
+import { X, Calendar, AlertTriangle, Trash2 } from 'lucide-react';
 
 interface BookingModalProps {
   booking: Booking | null;
   isOpen: boolean;
   onClose: () => void;
   onSaved: (b: Booking) => void;
+  onDelete?: (b: Booking) => void;
   prefilledLead?: Lead | null;
   /** Start (and end) date for a new booking, e.g. the day clicked on the calendar. */
   initialDate?: string;
@@ -29,7 +30,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   booking,
   isOpen,
   onClose,
-  onSaved,
+  onSaved, onDelete,
   prefilledLead,
   initialDate, initialResourceId,
   workspaceResources, saveReservation,
@@ -311,14 +312,20 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       <div className="modal-content animate-fade-in" style={{ maxWidth: '650px', width: '95%', padding: '1.75rem 2rem', margin: 'auto' }}>
         
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem', marginBottom: '1.25rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem', marginBottom: '1.25rem' }}>
           <h3 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <Calendar size={18} color="var(--accent-primary)" />
             {booking ? `Edit Booking ${booking.booking_number}` : 'Reserve Resource Booking'}
           </h3>
-          <button onClick={onClose} className="btn-secondary" style={{ padding: '0.35rem', border: 'none', background: 'transparent' }}>
+          <button type="button" aria-label="Close booking" onClick={onClose} className="btn-secondary" style={{ padding: '0.35rem', border: 'none', background: 'transparent' }}>
             <X size={18} />
           </button>
+          {booking && onDelete && <button type="button" className="btn-ghost"
+            disabled={isSaving} onClick={() => onDelete(booking)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, order: 1, flexBasis: '100%',
+              justifyContent: 'flex-start', padding: '0.4rem 0', color: 'var(--accent-danger)' }}>
+            <Trash2 size={16} /> Delete booking
+          </button>}
         </div>
 
         {/* Conflict Error Alert */}

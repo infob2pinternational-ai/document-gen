@@ -427,12 +427,20 @@ async function persistOfficeRow<T extends { id: string }>(storageKey: string, ta
   metricsService.notifyChange();
 }
 
-async function persistOfficeRowDeleted(storageKey: string, table: CrmOfficeTable, fullLocalArray: any[], deletedId: string): Promise<void> {
+async function persistOfficeRowDeleted(storageKey: string, table: CrmOfficeTable, fullLocalArray: any[], deletedId: string, expectedVersion?: string | null): Promise<void> {
   if (supabase) {
     if (!isCloudActive()) throw new Error('Please sign in again to delete from the shared CRM.');
-    const { data, error } = await supabase.from(table).delete().eq('id', deletedId).select('id');
+    let request = supabase.from(table).delete().eq('id', deletedId);
+    // A booking may have been rescheduled while its confirmation was open.
+    if (table === 'bookings') {
+      request = expectedVersion == null ? request.is('updated_at', null) : request.eq('updated_at', expectedVersion);
+    }
+    const { data, error } = await request.select('id');
     if (error) throw new Error(`Unable to delete ${table}: ${error.message}`);
-    if (!data?.some(row => row.id === deletedId)) throw new Error('Deletion was not confirmed. Refresh and check your access.');
+    if (!data?.some(row => row.id === deletedId)) {
+      if (table === 'bookings') throw new Error('Booking changed or unavailable. Refresh and check your access.');
+      throw new Error('Deletion was not confirmed. Refresh and check your access.');
+    }
     fullLocalArray = getLocal<any[]>(storageKey, []).filter(row => row.id !== deletedId);
   }
   localStorage.setItem(storageKey, JSON.stringify(fullLocalArray));
@@ -1287,10 +1295,12 @@ export const officeService = {
     return { success: true, booking: record };
   },
 
-  async deleteBooking(id: string): Promise<void> {
+  async deleteBooking(id: string, expectedVersion: string | null): Promise<void> {
     const list = this.getBookings();
+    const current = list.find(b => b.id === id);
+    if (!current || current.updated_at !== expectedVersion) throw new Error('Booking changed or unavailable. Refresh the calendar.');
     const updated = list.filter(b => b.id !== id);
-    await persistOfficeRowDeleted(BOOKINGS_KEY, 'bookings', updated, id);
+    await persistOfficeRowDeleted(BOOKINGS_KEY, 'bookings', updated, id, expectedVersion);
   },
 
   // ─── WhatsApp Inbox Prototype (Phase 6) ────────────────────────────
