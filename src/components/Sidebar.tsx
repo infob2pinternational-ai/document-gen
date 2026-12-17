@@ -164,6 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: 'OPERATIONS',
       items: [
         { id: 'calendar', label: 'Calendar', icon: Calendar },
+        ...(activeProfile?.name === 'B2P International' ? [{ id: 'fleet', label: 'Fleet Management', icon: Truck }] : []),
         { id: 'services', label: 'Services', icon: Briefcase }
       ]
     },

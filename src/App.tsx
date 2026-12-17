@@ -39,6 +39,7 @@ const Leads = lazy(() => import('./components/Leads').then(m => ({ default: m.Le
 const LeadDetailModal = lazy(() => import('./components/LeadDetailModal').then(m => ({ default: m.LeadDetailModal })));
 const OwnerDashboard = lazy(() => import('./components/OwnerDashboard').then(m => ({ default: m.OwnerDashboard })));
 const CalendarWorkspace = lazy(() => import('./components/CalendarWorkspace').then(m => ({default: m.CalendarWorkspace})));
+const FleetManagement = lazy(() => import('./components/FleetManagement'));
 const BookingCalendar = lazy(() => import('./components/BookingCalendar').then(m => ({ default: m.BookingCalendar })));
 const FollowUps = lazy(() => import('./components/FollowUps').then(m => ({ default: m.FollowUps })));
 const MyDay = lazy(() => import('./components/MyDay').then(m => ({ default: m.MyDay })));
@@ -1673,6 +1674,7 @@ function App() {
         activeProfile={activeProfile}
         setActiveProfile={(prof) => {
           if (editorOpen && documentToEdit && prof.id !== activeProfile?.id) handleCloseEditor();
+          if (currentTab === 'fleet' && prof.id !== activeProfile?.id) setCurrentTab('dashboard');
           setActiveProfile(prof);
           localStorage.setItem('docgen_active_profile_id', prof.id);
           financeService.setActiveCompany(prof.id);
@@ -2238,6 +2240,10 @@ function App() {
                 customers={customers}
                 companyId={activeProfile?.id}
               />
+            )}
+
+            {currentTab === 'fleet' && activeProfile?.name === 'B2P International' && (
+              <FleetManagement key={activeProfile.id} companyId={activeProfile.id} />
             )}
 
             {currentTab === 'calendar' && (
