@@ -13,6 +13,7 @@ type Meter = typeof readings[number][0];
 type Field = Meter | 'diesel_cost' | 'diesel_litres' | 'petrol_cost' | 'petrol_litres';
 type Trip = {
   id:string; revision:number; synced_revision:number; vehicle:string; trip_date:string;
+  // Round-trip existing customer, shift and litre values when editing older records.
   customer:string; location:string; driver:string; shift:string;
 } & Record<Field,number|null>;
 type Vehicles = Record<string,{ name:string; sheetId:number }>;
@@ -57,8 +58,8 @@ function TripEditor({initial,vehicles,companyId,onSaved,onClose}:{
   const update=(k:keyof Trip,v:string|number|null)=>{set(old=>({...old,[k]:v}));setError('')};
   const total=distance(t.halt_start,t.halt_end);
   const client=distance(t.client_start,t.client_end);
-  const input=(key:Field,label:string,step='0.01')=><label key={key}>{label}
-    <input type="number" min="0" step={step} inputMode="decimal" value={t[key]??''} placeholder="—"
+  const input=(key:Meter | 'diesel_cost' | 'petrol_cost',label:string)=><label key={key}>{label}
+    <input type="number" min="0" step="0.01" inputMode="decimal" value={t[key]??''} placeholder="—"
       onChange={e=>update(key,e.target.value===''?null:Number(e.target.value))}/>
   </label>;
   const submit=async(e:React.FormEvent)=>{
@@ -90,19 +91,18 @@ function TripEditor({initial,vehicles,companyId,onSaved,onClose}:{
             {Object.entries(vehicles).map(([id,v])=><option key={id} value={id}>{id} · {v.name}</option>)}
           </select></label>
           <label>Trip date<input type="date" required value={t.trip_date} onChange={e=>update('trip_date',e.target.value)}/></label>
-          {([['customer','Customer',150],['driver','Driver',100],['location','Location',180],['shift','Time / shift',80]] as const)
+          {([['driver','Driver',100],['location','Location',180]] as const)
             .map(([key,label,max])=><label key={key}>{label}<input type="text" maxLength={max} value={t[key]}
-              placeholder={key==='shift'?'Day, night or time':''} onChange={e=>update(key,e.target.value)}/></label>)}
+              onChange={e=>update(key,e.target.value)}/></label>)}
         </div>
         <h3>Odometer readings (km)</h3>
         <div className="fl-grid">{readings.map(([k,label])=>input(k,label))}</div>
         <p className="fl-summary">Total {total===null?'—':km(total)} · Client {client===null?'—':km(client)}
           {total!==null && client!==null && ' · Other '+km(total-client)}</p>
         <h3><Fuel size={16}/> Fuel purchases</h3>
-        {fuel.map(([prefix,label])=><div className="fl-grid" key={prefix}>
-          {input(`${prefix}_cost`,label+' (₹)')}
-          {input(`${prefix}_litres`,label+' (L)','0.001')}
-        </div>)}
+        <div className="fl-grid">
+          {fuel.map(([prefix,label])=>input(`${prefix}_cost`,label+' (₹)'))}
+        </div>
         <p className="fl-summary">Total fuel cost <strong>{rupees(expense(t))}</strong></p>
       </fieldset>
       <small>Save any reading or fuel purchase now. Edit this trip later to complete it.</small>
@@ -172,10 +172,12 @@ export default function FleetManagement({companyId}:{companyId:string}) {
       <div className="fl-actions"><small>Distances use paired readings only. Earlier manual entries remain in Google Sheets.</small>
         <small>{log.connection==='connected'?'Google Sheets connected':'Google Sheets unavailable · Saved trips will retry'}</small></div>
       {!trips.length?<p className="fl-empty">No CRM trips for this selection. Choose New trip to record a reading or fuel purchase.</p>:
-      <div className="table-container"><table><thead><tr>{['Date / Vehicle','Customer / Driver','Halt start','Client start','Client end','Halt end','Diesel','Petrol','Google Sheets',''].map(title=><th key={title}>{title}</th>)}</tr></thead>
+      <div className="table-container"><table><thead><tr>{['Date / Vehicle','Driver / Location','Halt start','Client start','Client end','Halt end','Diesel','Petrol','Google Sheets',''].map(title=><th key={title}>{title}</th>)}</tr></thead>
       <tbody>{trips.map(t=><tr key={t.id}>
         <td><strong>{dateText(t.trip_date)}</strong><small>{t.vehicle} · {vehicles[t.vehicle]?.name}</small></td>
-        <td>{t.customer||'—'}<small>{t.driver||'—'}{t.shift && ' · '+t.shift}</small></td>
+        <td>{t.driver||'—'}<small>{t.location}</small>
+          {(t.customer || t.shift) && <small>{[t.customer,t.shift].filter(Boolean).join(' · ')}</small>}
+        </td>
         {readings.map(([k])=><td key={k}>{t[k]??'—'}</td>)}
         {fuel.map(([k])=>{const cost=t[`${k}_cost`],litres=t[`${k}_litres`];return <td key={k}>{cost===null?'—':rupees(cost)}<small>{litres!==null && litres+' L'}</small></td>})}
         <td>{t.revision===t.synced_revision?<span><CheckCircle2 size={14}/> Synced</span>:<span><Clock3 size={14}/> Pending</span>}</td>
