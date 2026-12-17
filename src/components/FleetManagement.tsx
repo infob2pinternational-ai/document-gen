@@ -16,7 +16,12 @@ type Trip = {
   // Round-trip existing customer, shift and litre values when editing older records.
   customer:string; location:string; driver:string; shift:string;
 } & Record<Field,number|null>;
-type Vehicles = Record<string,{ name:string; sheetId:number }>;
+type Vehicles = Record<string,{ name:string; sheetId:number; displayOrder?:number }>;
+function vehicleOptions(vehicles:Vehicles) {
+  return Object.entries(vehicles)
+    .sort(([,a],[,b])=>(a.displayOrder??99)-(b.displayOrder??99))
+    .map(([id,vehicle])=><option key={id} value={id}>{vehicle.name}</option>);
+}
 type Log = { vehicles:Vehicles; trips:Trip[]; connection:string|null };
 const rupees = (n:number) => '₹' + n.toLocaleString('en-IN',{maximumFractionDigits:2});
 const km = (n:number) => n.toLocaleString('en-IN',{maximumFractionDigits:2})+' km';
@@ -88,7 +93,7 @@ function TripEditor({initial,vehicles,companyId,onSaved,onClose}:{
         <div className="fl-grid">
           <label>Vehicle<select required disabled={!!t.revision} value={t.vehicle} onChange={e=>update('vehicle',e.target.value)}>
             <option value="">Choose vehicle</option>
-            {Object.entries(vehicles).map(([id,v])=><option key={id} value={id}>{id} · {v.name}</option>)}
+            {vehicleOptions(vehicles)}
           </select></label>
           <label>Trip date<input type="date" required value={t.trip_date} onChange={e=>update('trip_date',e.target.value)}/></label>
           {([['driver','Driver',100],['location','Location',180]] as const)
@@ -154,7 +159,7 @@ export default function FleetManagement({companyId}:{companyId:string}) {
     <div className="fl-actions fl-filters">
       <select value={vehicle} aria-label="Filter vehicles" onChange={e=>select(e.target.value)}>
         <option value="">All vehicles</option>
-        {Object.entries(vehicles).map(([k,v])=><option key={k} value={k}>{k} · {v.name}</option>)}
+        {vehicleOptions(vehicles)}
       </select>
       <input type="month" aria-label="Trip month" value={month} onChange={e=>changeMonth(e.target.value)}/>
       <button className="btn-secondary" onClick={()=>void refresh()}><RefreshCw size={15}/> Refresh</button>
@@ -174,7 +179,7 @@ export default function FleetManagement({companyId}:{companyId:string}) {
       {!trips.length?<p className="fl-empty">No CRM trips for this selection. Choose New trip to record a reading or fuel purchase.</p>:
       <div className="table-container"><table><thead><tr>{['Date / Vehicle','Driver / Location','Halt start','Client start','Client end','Halt end','Diesel','Petrol','Google Sheets',''].map(title=><th key={title}>{title}</th>)}</tr></thead>
       <tbody>{trips.map(t=><tr key={t.id}>
-        <td><strong>{dateText(t.trip_date)}</strong><small>{t.vehicle} · {vehicles[t.vehicle]?.name}</small></td>
+        <td><strong>{dateText(t.trip_date)}</strong><small>{vehicles[t.vehicle]?.name ?? t.vehicle}</small></td>
         <td>{t.driver||'—'}<small>{t.location}</small>
           {(t.customer || t.shift) && <small>{[t.customer,t.shift].filter(Boolean).join(' · ')}</small>}
         </td>
