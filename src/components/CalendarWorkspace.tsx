@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Palette } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Calendar, Palette, Truck } from 'lucide-react';
 import { THEME_OPTIONS, type AppTheme, type Booking, type Resource } from '../types';
 import { ThemeSelectorModal } from './ThemeSelectorModal';
 import { supabase } from '../services/supabaseClient';
 import { BookingCalendar } from './BookingCalendar';
 
-type Schedule = {companyName: string; bookings: Booking[]; resources: Resource[]};
+const FleetManagement = lazy(() => import('./FleetManagement'));
+
+type Schedule = {companyName: string; fleetCompanyId?: string | null; bookings: Booking[]; resources: Resource[]};
 
 export async function saveCalendarBooking(input: Partial<Booking>, version?: string) {
   if (!supabase) throw new Error('Sign in again.');
@@ -74,6 +76,8 @@ function CalendarThemePicker() {
 // Never read the shared office cache, including when a device changes users.
 export function CalendarWorkspace({onLogout}: {onLogout: () => void}) {
   const [schedule,setSchedule] = useState<Schedule>();
+  const [view,setView] = useState<'calendar'|'fleet'>('calendar');
+  const fleetId = view === 'fleet' ? schedule?.fleetCompanyId : null;
   const [error,setError] = useState(false);
   const generation = useRef(0);
   const refresh = useCallback(async () => {
@@ -84,6 +88,7 @@ export function CalendarWorkspace({onLogout}: {onLogout: () => void}) {
       if (request !== generation.current) return;
       if (error || !data?.companyName) throw new Error();
       setSchedule(data);
+      if (!data.fleetCompanyId) setView('calendar');
       setError(false);
     } catch {
       if (request !== generation.current) return;
@@ -98,14 +103,23 @@ export function CalendarWorkspace({onLogout}: {onLogout: () => void}) {
   },[refresh]);
   return <main style={{height:'100dvh',overflow:'auto',padding:'clamp(12px,3vw,32px)',background:'var(--bg-canvas)',color:'var(--text-primary)'}}>
     <header style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:12,marginBottom:20}}>
-      <strong style={{marginRight:'auto'}}>{schedule?.companyName || 'B2P ONE'} · Calendar</strong>
+      <strong style={{marginRight:'auto'}}>{schedule?.companyName || 'B2P ONE'}{!schedule?.fleetCompanyId && ' · Calendar'}</strong>
+      {schedule?.fleetCompanyId && <nav aria-label="Workspace" style={{display:'flex',flexWrap:'wrap',gap:8}}>
+        <button type="button" className={fleetId ? 'btn-secondary' : 'btn-primary'} aria-pressed={!fleetId}
+          onClick={()=>setView('calendar')}><Calendar size={16}/> Calendar</button>
+        <button type="button" className={fleetId ? 'btn-primary' : 'btn-secondary'} aria-pressed={!!fleetId}
+          onClick={()=>setView('fleet')}><Truck size={16}/> Fleet Management</button>
+      </nav>}
       <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8}}>
         <CalendarThemePicker />
-        <button className="btn-secondary" onClick={refresh}>Refresh</button>
+        {!fleetId && <button className="btn-secondary" onClick={refresh}>Refresh</button>}
         <button className="btn-secondary" onClick={onLogout}>Sign out</button>
       </div>
     </header>
     {error ? <p role="alert">Calendar unavailable. Check access and refresh.</p> :
+      fleetId ? <Suspense fallback={<p>Loading fleet…</p>}>
+        <FleetManagement key={fleetId} companyId={fleetId}/>
+      </Suspense> :
       schedule ? <BookingCalendar workspace={schedule} onRefresh={refresh} saveReservation={saveCalendarBooking} /> :
         <p>Loading calendar…</p>}
   </main>;

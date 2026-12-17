@@ -47,6 +47,13 @@ test('calendar editor can create and edit in one profile, never delete, open off
  insert into bookings(company_id,resource_id,start_date,end_date,status) values('${b}','00000000-0000-4000-b000-000000000008','2026-12-16','2026-12-16','CONFIRMED');`);
  await db.exec(equipmentMigration);
  await db.exec(readFileSync(new URL('../database/migrations/20261216000003_confirm_equipment_shortages.sql',import.meta.url),'utf8'));
+ await db.exec(`create role service_role;create schema net;
+ create function net.http_post(url text,body jsonb,timeout_milliseconds integer) returns bigint language sql as $$select 1::bigint$$;
+ create function public.can_access_company(uuid) returns boolean language sql as $$ select false $$;`);
+ await db.exec(readFileSync(new URL('../database/migrations/20261217000001_fleet_trip_log.sql',import.meta.url),'utf8'));
+ await db.exec(readFileSync(new URL('../database/migrations/20261217000003_calendar_fleet_access.sql',import.meta.url),'utf8'));
+ await db.exec(`insert into fleet_internal.settings(company_id,vehicles,workbook,endpoint)
+ values('${a}','{"1234":{"name":"Test van"}}','test','test');`);
  await db.exec(`insert into calendar_internal.editors values('${uid}','${a}',true);
  set test.uid='${uid}'; set role authenticated;`);
  assert.equal(await read('select is_calendar_only() v'),true);
@@ -59,6 +66,27 @@ test('calendar editor can create and edit in one profile, never delete, open off
  assert.equal(initial.companyName,'International');
  assert.equal(initial.resources.length,1);
  assert.equal(initial.bookings.length,0);
+ const fleet=cid=>read("select fleet_month($1,'2026-12-17') v",[cid]);
+ const trip={id:other,vehicle:'1234',trip_date:'2026-12-17',revision:0,halt_start:100};
+ const log=(cid,t)=>read("select save_fleet_trip($1,$2) v",[cid,JSON.stringify(t)]);
+ assert.equal(initial.fleetCompanyId,null);
+ await assert.rejects(fleet(a),e=>e.code==='42501');
+ await assert.rejects(log(a,trip),e=>e.code==='42501');
+ await db.exec(`reset role; update calendar_internal.editors set fleet_company_id='${b}'; set role authenticated`);
+ await assert.rejects(fleet(a),e=>e.code==='42501');
+ await db.exec(`reset role; update calendar_internal.editors set fleet_company_id=company_id; set role authenticated`);
+ assert.equal((await view()).fleetCompanyId,a);
+ assert.equal(await log(a,trip),trip.id);
+ await log(a,{...trip,revision:1,diesel_cost:120});
+ assert.equal((await fleet(a)).trips[0].diesel_cost,120);
+ await assert.rejects(fleet(b),e=>e.code==='42501');
+ await assert.rejects(log(b,trip),e=>e.code==='42501');
+ await assert.rejects(db.exec('delete from fleet_internal.trips'),e=>e.code==='42501');
+ await assert.rejects(read("select fleet_claim(null) v"),e=>e.code==='42501');
+ await db.exec('reset role;update calendar_internal.editors set fleet_company_id=null;set role authenticated');
+ assert.equal((await view()).fleetCompanyId,null);
+ await assert.rejects(fleet(a),e=>e.code==='42501');
+ await db.exec('reset role;update calendar_internal.editors set fleet_company_id=company_id;set role authenticated');
  for(const t of ['bookings','resources','expenses']){
   assert.equal(await read('select count(*)::int v from '+t),0);
   assert.equal((await db.query('delete from '+t+' returning *')).rows.length,0);
@@ -153,6 +181,8 @@ test('calendar editor can create and edit in one profile, never delete, open off
  await db.exec("reset role;update calendar_internal.editors set active=false;set role authenticated;");
  await assert.rejects(view(),e=>e.code==='42501');
  await assert.rejects(save(input),e=>e.code==='42501');
+ await assert.rejects(fleet(a),e=>e.code==='42501');
+ await assert.rejects(log(a,trip),e=>e.code==='42501');
  assert.equal(await read('select count(*)::int v from bookings'),0);
  await db.exec("set test.uid='"+other+"'");
  assert.equal(await read('select count(*)::int v from bookings'),9);
