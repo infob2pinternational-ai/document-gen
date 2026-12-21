@@ -63,3 +63,20 @@ html[data-crm-holiday] {
 [data-crm-holiday] :is(.app-container .sidebar, .app-container .mobile-header, .app-container .crm-topbar, .crm-auth-card) :is(a, button, input):focus-visible {
   outline-color: var(--crm-holiday-trim);
 }
+
+/* Static decoration inside the signed-in CRM. No buttons or navigation are replaced. */
+[data-crm-holiday] .app-container :is(.crm-topbar > div:last-child, .mobile-header > span)::before {
+  content: "";
+  display: block;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 2rem;
+  pointer-events: none;
+  background: url('./assets/crm-santa.svg') center / contain no-repeat;
+}
+
+[data-crm-holiday] .app-container .mobile-header > span::before {
+  width: 1.45rem;
+  height: 1.45rem;
+  flex-basis: 1.45rem;
+}
