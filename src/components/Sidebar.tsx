@@ -243,12 +243,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         justifyContent: isCollapsed ? 'center' : 'flex-start'
       }}>
         {/* Geometric B2P Glyph Logo */}
-        <div style={{
+        <div className="crm-brand-glyph" style={{
           width: '32px',
           height: '32px',
           borderRadius: '10px',
-          background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
-          boxShadow: '0 4px 12px rgba(37, 99, 235, 0.35)',
+          background: 'var(--crm-brand-glyph-bg, linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%))',
+          boxShadow: 'var(--crm-brand-glyph-shadow, 0 4px 12px rgba(37, 99, 235, 0.35))',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
