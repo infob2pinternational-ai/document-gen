@@ -80,3 +80,8 @@ html[data-crm-holiday] {
   height: 1.45rem;
   flex-basis: 1.45rem;
 }
+
+/* On phones the profile header already has Santa; don't duplicate him below it. */
+@media (max-width: 640px), print {
+  [data-crm-holiday] .app-container .crm-topbar > div:last-child::before { content: none; }
+}
