@@ -241,7 +241,7 @@ function App() {
           const lastNotifDate = localStorage.getItem('docgen_saturday_notif_date');
           if (lastNotifDate !== todayDateStr) {
             try {
-              new Notification('B2P Portal - Saturday Backup Reminder', {
+              new Notification('B2P - Saturday Backup Reminder', {
                 body: "It's Saturday 5:00 PM! Please download your weekly document backup (.zip) to protect all records.",
                 icon: '/billing/logo_b2p.png'
               });
@@ -1190,7 +1190,7 @@ function App() {
           minHeight: '100vh',
           backgroundColor: '#030712',
           color: '#ffffff',
-          fontFamily: "'Outfit', sans-serif"
+          fontFamily: "var(--b2p-ui-font)"
         }}>
           <p style={{ fontSize: '1rem', fontWeight: 500 }}>Loading shared document...</p>
         </div>
@@ -1206,7 +1206,7 @@ function App() {
           minHeight: '100vh',
           backgroundColor: '#030712',
           color: '#ffffff',
-          fontFamily: "'Outfit', sans-serif",
+          fontFamily: "var(--b2p-ui-font)",
           padding: '2rem',
           textAlign: 'center'
         }}>
@@ -1286,7 +1286,7 @@ function App() {
         minHeight: '100vh',
         backgroundColor: '#050914',
         color: '#ffffff',
-        fontFamily: "'Outfit', sans-serif"
+        fontFamily: "var(--b2p-ui-font)"
       }}>
         <div style={{
           width: '40px',
@@ -1643,7 +1643,7 @@ function App() {
           <Menu size={20} />
         </button>
         <span style={{ fontWeight: 700, fontSize: '0.95rem', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {activeProfile?.name || 'Document Gen'}
+          {activeProfile?.name || 'B2P'}
         </span>
         <button
           onClick={toggleTheme}

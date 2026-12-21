@@ -299,7 +299,7 @@ export const ComparisonPreview: React.FC<ComparisonPreviewProps> = ({
                     <span style={{ fontWeight: 600, color: '#64748b', fontSize: '0.85rem' }}>
                       {(!opt.totalLabel || opt.totalLabel === 'Subtotal Amount') ? 'Total' : opt.totalLabel}
                     </span>
-                    <span style={{ fontWeight: 800, color: themeColor, fontSize: '1.1rem', fontFamily: 'monospace' }}>
+                    <span style={{ fontWeight: 800, color: themeColor, fontSize: '1.1rem', fontFamily: 'var(--b2p-ui-font)' }}>
                       {activeProfile.currency === 'INR' ? '₹' : '$'}
                       {opt.totalValue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>

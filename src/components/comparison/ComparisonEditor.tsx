@@ -765,7 +765,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
                 className="text-input"
                 value={docNumber}
                 onChange={(e) => setDocNumber(e.target.value)}
-                style={{ fontFamily: 'monospace' }}
+                style={{ fontFamily: 'var(--b2p-ui-font)' }}
               />
             </div>
             <div>
@@ -1128,7 +1128,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
                                 background: 'rgba(0,0,0,0.03)', 
                                 border: '1px solid var(--border-color)',
                                 borderRadius: '4px',
-                                fontFamily: 'monospace',
+                                fontFamily: 'var(--b2p-ui-font)',
                                 fontWeight: 600,
                                 fontSize: '0.85rem'
                               }}>
@@ -1168,7 +1168,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
                                 style={{ 
                                   padding: '0.35rem', 
                                   fontSize: '0.85rem',
-                                  fontFamily: col.type === 'number' || col.type === 'currency' ? 'monospace' : 'inherit'
+                                  fontFamily: col.type === 'number' || col.type === 'currency' ? 'var(--b2p-ui-font)' : 'inherit'
                                 }}
                               />
                             )}
@@ -1216,7 +1216,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
                   {/* Calculated Section Total Display */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1rem', fontWeight: 700 }}>
                     <span style={{ color: 'var(--text-secondary)' }}>{activeOption.totalLabel}:</span>
-                    <span style={{ color: themeColor, fontFamily: 'monospace' }}>
+                    <span style={{ color: themeColor, fontFamily: 'var(--b2p-ui-font)' }}>
                       {activeProfile.currency === 'INR' ? '₹' : '$'}
                       {activeOption.totalValue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
@@ -1359,7 +1359,7 @@ export const ComparisonEditor: React.FC<ComparisonEditorProps> = ({
                     />
                     <span style={{ fontWeight: 500, fontSize: '0.85rem' }}>{opt.name}</span>
                   </div>
-                  <span style={{ fontFamily: 'monospace', fontWeight: 600, fontSize: '0.85rem' }}>
+                  <span style={{ fontFamily: 'var(--b2p-ui-font)', fontWeight: 600, fontSize: '0.85rem' }}>
                     {activeProfile.currency === 'INR' ? '₹' : '$'}
                     {opt.totalValue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>

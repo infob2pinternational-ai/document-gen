@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import './poppins.css';
 
 /* ============================================================
    Global Reset & Mobile-Safety Base Rules
@@ -9,7 +9,7 @@
 
 html {
   -webkit-text-size-adjust: 100%;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--b2p-ui-font);
   color-scheme: light;
 }
 
@@ -482,7 +482,8 @@ html[data-theme="dark-slate"] body {
    Typography Utilities
    ============================================================ */
 .mono {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--b2p-ui-font);
+  font-variant-numeric: tabular-nums;
   font-variant-numeric: tabular-nums;
 }
 

@@ -270,17 +270,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               color: 'var(--text-primary)',
               lineHeight: 1.1
             }}>
-              B2P ONE
-            </span>
-            <span style={{
-              fontSize: '0.625rem',
-              fontWeight: 700,
-              letterSpacing: '0.12em',
-              color: 'var(--text-muted)',
-              textTransform: 'uppercase',
-              lineHeight: 1.2
-            }}>
-              Portal & ERP
+              B2P
             </span>
           </div>
         )}

@@ -51,7 +51,7 @@ export const ThemeSelectorModal: React.FC<ThemeSelectorModalProps> = ({
               Appearance & Theme
             </h3>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-              Choose your preferred visual theme for B2P Document Portal.
+              Choose your preferred visual theme for B2P.
             </p>
           </div>
           <button
