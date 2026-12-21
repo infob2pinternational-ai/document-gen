@@ -308,7 +308,7 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
           boxSizing: 'border-box',
           background: '#ffffff',
           color: '#000000',
-          fontFamily: "'Outfit', sans-serif",
+          fontFamily: 'var(--b2p-ui-font)',
           transform: scale < 1 ? `scale(${scale})` : 'none',
           transformOrigin: 'top left',
           flexShrink: 0,

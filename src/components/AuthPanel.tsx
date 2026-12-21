@@ -97,7 +97,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
             <KeyRound size={24} />
           </div>
           <h2 style={{ fontSize: '1.75rem', marginBottom: '0.5rem', fontWeight: 700 }}>
-            {authMode === 'login' ? 'Welcome Back' : authMode === 'signup' ? 'Create Account' : 'Reset Password'}
+            {authMode === 'login' ? 'Sign in to B2P' : authMode === 'signup' ? 'Create Account' : 'Reset Password'}
           </h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
             {authMode === 'login' 

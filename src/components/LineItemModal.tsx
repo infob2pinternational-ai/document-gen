@@ -601,7 +601,7 @@ export const LineItemModal: React.FC<LineItemModalProps> = ({
                       height: '40px',
                       fontSize: '0.875rem',
                       textAlign: 'right',
-                      fontFamily: 'monospace',
+                      fontFamily: 'var(--b2p-ui-font)',
                       fontWeight: 600
                     }}
                   />
@@ -693,7 +693,7 @@ export const LineItemModal: React.FC<LineItemModalProps> = ({
                       height: '40px',
                       fontSize: '0.85rem',
                       textAlign: 'right',
-                      fontFamily: 'monospace'
+                      fontFamily: 'var(--b2p-ui-font)'
                     }}
                   />
                 </div>

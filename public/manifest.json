@@ -1,6 +1,6 @@
 {
-  "short_name": "B2P Portal",
-  "name": "B2P Billing Portal",
+  "short_name": "B2P",
+  "name": "B2P",
   "icons": [
     {
       "src": "/billing/logo_b2p.png",

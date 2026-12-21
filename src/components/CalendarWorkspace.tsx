@@ -103,7 +103,7 @@ export function CalendarWorkspace({onLogout}: {onLogout: () => void}) {
   },[refresh]);
   return <main style={{height:'100dvh',overflow:'auto',padding:'clamp(12px,3vw,32px)',background:'var(--bg-canvas)',color:'var(--text-primary)'}}>
     <header style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:12,marginBottom:20}}>
-      <strong style={{marginRight:'auto'}}>{schedule?.companyName || 'B2P ONE'}{!schedule?.fleetCompanyId && ' · Calendar'}</strong>
+      <strong style={{marginRight:'auto'}}>{schedule?.companyName || 'B2P'}{!schedule?.fleetCompanyId && ' · Calendar'}</strong>
       {schedule?.fleetCompanyId && <nav aria-label="Workspace" style={{display:'flex',flexWrap:'wrap',gap:8}}>
         <button type="button" className={fleetId ? 'btn-secondary' : 'btn-primary'} aria-pressed={!fleetId}
           onClick={()=>setView('calendar')}><Calendar size={16}/> Calendar</button>
