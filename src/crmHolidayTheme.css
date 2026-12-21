@@ -64,24 +64,28 @@ html[data-crm-holiday] {
   outline-color: var(--crm-holiday-trim);
 }
 
-/* Static decoration inside the signed-in CRM. No buttons or navigation are replaced. */
-[data-crm-holiday] .app-container :is(.crm-topbar > div:last-child, .mobile-header > span)::before {
-  content: "";
-  display: block;
-  width: 2rem;
-  height: 2rem;
-  flex: 0 0 2rem;
-  pointer-events: none;
-  background: url('./assets/crm-santa.svg') center / contain no-repeat;
+/* One short, non-interactive sleigh pass in the signed-in web workspace. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-crm-holiday] .app-container::after {
+    content: "";
+    position: fixed;
+    z-index: 46;
+    top: clamp(4.15rem, 13vh, 8rem);
+    left: 0;
+    width: clamp(7.25rem, 20vw, 12.5rem);
+    aspect-ratio: 2 / 1;
+    pointer-events: none;
+    background: url('./assets/crm-santa-sleigh.webp') center / contain no-repeat;
+    filter: drop-shadow(0 4px 5px rgb(34 9 17 / 27%));
+    animation: crm-santa-flyby 4.5s cubic-bezier(.42, .04, .58, .96) .2s 1 both;
+  }
 }
 
-[data-crm-holiday] .app-container .mobile-header > span::before {
-  width: 1.45rem;
-  height: 1.45rem;
-  flex-basis: 1.45rem;
-}
-
-/* On phones the profile header already has Santa; don't duplicate him below it. */
-@media (max-width: 640px), print {
-  [data-crm-holiday] .app-container .crm-topbar > div:last-child::before { content: none; }
+@keyframes crm-santa-flyby {
+  0% { transform: translate3d(-105%, 14px, 0) rotate(-3deg); opacity: 0; }
+  15% { opacity: 1; }
+  35% { transform: translate3d(calc(36vw - 35%), -9px, 0) rotate(-5deg); }
+  67% { transform: translate3d(calc(70vw - 60%), -2px, 0) rotate(2deg); }
+  86% { opacity: 1; }
+  100% { transform: translate3d(calc(100vw + 12px), -20px, 0) rotate(-3deg); opacity: 0; }
 }
