@@ -65,16 +65,16 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
   };
 
   return (
-    <div style={{
+    <div className="crm-auth-canvas" style={{
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
       minHeight: '100vh',
       padding: '2rem',
-      backgroundColor: 'var(--bg-canvas)'
+      backgroundColor: 'var(--crm-auth-canvas, var(--bg-canvas))'
     }}>
-      <div className="card" style={{
+      <div className="card crm-auth-card" style={{
         maxWidth: '450px',
         width: '100%',
         padding: '2.5rem',
@@ -87,7 +87,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
             width: '48px',
             height: '48px',
             borderRadius: '12px',
-            background: 'var(--accent-primary)',
+            background: 'var(--crm-auth-icon, var(--accent-primary))',
             color: '#fff',
             display: 'flex',
             alignItems: 'center',

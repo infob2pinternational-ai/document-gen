@@ -1701,7 +1701,7 @@ function App() {
 
         {/* Apple-inspired Floating Glass Top Bar */}
         {!editorOpen && !previewOpen && (
-          <div style={{
+          <div className="crm-topbar" style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',

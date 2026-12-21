@@ -1,0 +1,65 @@
+/* Only the sign-in screen and CRM chrome; leave work surfaces and status colors alone. */
+html[data-crm-holiday] {
+  --crm-holiday-ivory: #faf8f2;
+  --crm-holiday-burgundy: #70263c;
+  --crm-holiday-green: #126248;
+  --crm-holiday-gold: #d8ad61;
+}
+
+[data-crm-holiday] :is(.app-container, .crm-auth-canvas) {
+  --crm-holiday-chrome: var(--crm-holiday-ivory);
+  --crm-holiday-selected-bg: #f3e5e9;
+  --crm-holiday-selected-text: #652139;
+  --crm-holiday-trim: #926b32;
+}
+
+[data-crm-holiday][data-theme^="dark"] :is(.app-container, .crm-auth-canvas) {
+  --crm-holiday-chrome: #24171e;
+  --crm-holiday-selected-bg: #4b2433;
+  --crm-holiday-selected-text: #fff1d4;
+  --crm-holiday-trim: var(--crm-holiday-gold);
+}
+
+[data-crm-holiday] .app-container .sidebar {
+  background: var(--crm-holiday-chrome) !important;
+  border-right-color: var(--crm-holiday-trim) !important;
+}
+
+[data-crm-holiday] .crm-brand-glyph {
+  --crm-brand-glyph-bg: linear-gradient(135deg, #85344b, #592034);
+  --crm-brand-glyph-shadow: 0 2px 8px #70263c45;
+}
+
+[data-crm-holiday] .app-container .nav-link.active {
+  background-color: var(--crm-holiday-selected-bg) !important;
+  color: var(--crm-holiday-selected-text) !important;
+  border-color: var(--crm-holiday-trim) !important;
+}
+
+[data-crm-holiday] .app-container :is(.mobile-header, .crm-topbar) {
+  background: var(--crm-holiday-chrome) !important;
+  box-shadow: inset 0 -2px var(--crm-holiday-trim), var(--shadow-glass) !important;
+}
+
+[data-crm-holiday] .crm-auth-canvas {
+  --crm-auth-canvas: var(--crm-holiday-chrome);
+  --crm-auth-icon: var(--crm-holiday-green);
+}
+
+[data-crm-holiday] .crm-auth-card {
+  box-shadow: inset 0 3px var(--crm-holiday-trim), var(--shadow-glass) !important;
+}
+
+[data-crm-holiday] .crm-auth-card .btn-primary {
+  background: var(--crm-holiday-burgundy);
+  border-color: var(--crm-holiday-burgundy);
+}
+
+[data-crm-holiday] .crm-auth-card .btn-primary:hover:not(:disabled) {
+  background: #592034;
+  border-color: #592034;
+}
+
+[data-crm-holiday] :is(.app-container .sidebar, .app-container .mobile-header, .app-container .crm-topbar, .crm-auth-card) :is(a, button, input):focus-visible {
+  outline-color: var(--crm-holiday-trim);
+}
