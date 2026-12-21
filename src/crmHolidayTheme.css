@@ -64,7 +64,7 @@ html[data-crm-holiday] {
   outline-color: var(--crm-holiday-trim);
 }
 
-/* One short, non-interactive sleigh pass in the signed-in web workspace. */
+/* A looping, non-interactive sleigh pass in the signed-in web workspace. */
 @media screen and (prefers-reduced-motion: no-preference) {
   [data-crm-holiday] .app-container::after {
     content: "";
@@ -77,7 +77,7 @@ html[data-crm-holiday] {
     pointer-events: none;
     background: url('./assets/crm-santa-sleigh.webp') center / contain no-repeat;
     filter: drop-shadow(0 4px 5px rgb(34 9 17 / 27%));
-    animation: crm-santa-flyby 4.5s cubic-bezier(.42, .04, .58, .96) .2s 1 both;
+    animation: crm-santa-flyby 4.5s cubic-bezier(.42, .04, .58, .96) .2s infinite both;
   }
 }
 
