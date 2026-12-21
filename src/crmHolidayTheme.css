@@ -72,24 +72,28 @@ html[data-crm-holiday] {
     z-index: 45;
     inset: 0;
     pointer-events: none;
-    --crm-fog-near: rgb(124 159 180 / 38%);
-    --crm-fog-far: rgb(154 181 200 / 26%);
+    --crm-fog-near: rgb(84 128 158 / 48%);
+    --crm-fog-far: rgb(132 164 188 / 29%);
+    --crm-frost: rgb(87 131 162 / 49%);
     background-image:
-      radial-gradient(ellipse 57% 32% at 26% 48%, var(--crm-fog-near), transparent 100%),
-      radial-gradient(ellipse 62% 33% at 77% 50%, var(--crm-fog-far), transparent 100%);
-    background-size: 100% 192px, 100% 288px;
-    background-position: 0 0, 0 88px;
+      radial-gradient(circle 5px at 29% 22%, var(--crm-frost) 12%, transparent 100%),
+      radial-gradient(circle 3px at 70% 57%, var(--crm-frost) 18%, transparent 100%),
+      radial-gradient(ellipse 50% 25% at 50% 45%, var(--crm-fog-near), transparent 100%),
+      radial-gradient(ellipse 50% 32% at 50% 55%, var(--crm-fog-far), transparent 100%);
+    background-size: 139px 191px, 99px 131px, min(74vw, 530px) 169px, min(91vw, 690px) 251px;
+    background-position: 0 0, 0 15px, 0 10px, 80px 87px;
   }
 
   [data-crm-holiday][data-theme^="dark"] .app-container::before {
-    --crm-fog-near: rgb(186 215 232 / 34%);
-    --crm-fog-far: rgb(185 214 228 / 24%);
+    --crm-fog-near: rgb(186 215 232 / 46%);
+    --crm-fog-far: rgb(185 214 228 / 28%);
+    --crm-frost: rgb(235 248 255 / 65%);
   }
 }
 
 @media screen and (prefers-reduced-motion: no-preference) {
   [data-crm-holiday] .app-container::before {
-    animation: crm-mist-fall 15s linear infinite;
+    animation: crm-mist-fall 6s linear infinite;
   }
 
   [data-crm-holiday] .app-container::after {
@@ -117,6 +121,6 @@ html[data-crm-holiday] {
 }
 
 @keyframes crm-mist-fall {
-  from { background-position: 0 0, 0 88px; }
-  to { background-position: 0 192px, 0 376px; }
+  from { background-position: 0 0, 0 15px, 0 10px, 80px 87px; }
+  to { background-position: 0 382px, 0 146px, 0 348px, 80px 338px; }
 }
