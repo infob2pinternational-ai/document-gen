@@ -153,6 +153,7 @@
 /* Keep the app name prominent alongside either version of the brand mark. */
 .app-container .sidebar .logo-text > span {
   --crm-wordmark-ink: #1d4ed8;
+  --crm-wordmark-glint: #477bcf;
   font-size: 1.875rem !important;
   line-height: 1 !important;
   letter-spacing: -0.04em !important;
@@ -162,18 +163,20 @@
 
 html[data-theme^="dark"] .app-container .sidebar .logo-text > span {
   --crm-wordmark-ink: #93c5fd;
+  --crm-wordmark-glint: #e1f0ff;
 }
 
 html[data-crm-holiday] .app-container .sidebar .logo-text > span {
   --crm-wordmark-ink: #9a3f15;
+  --crm-wordmark-glint: #b7652c;
 }
 
 html[data-crm-holiday][data-theme^="dark"] .app-container .sidebar .logo-text > span {
   --crm-wordmark-ink: #ffb37d;
+  --crm-wordmark-glint: #ffead1;
 }
 
 @media screen and (prefers-reduced-motion: no-preference) {
-  .app-container .sidebar .logo-text > span,
   html[data-crm-holiday] .app-container .sidebar .crm-brand-glyph,
   html[data-crm-holiday] .app-container .mobile-header > span::before {
     animation: crm-wordmark-arrive 800ms cubic-bezier(.2, .75, .2, 1) both;
@@ -184,4 +187,24 @@ html[data-crm-holiday][data-theme^="dark"] .app-container .sidebar .logo-text > 
   from { transform: translateY(4px) scale(.95); opacity: .65; }
   70% { transform: translateY(0) scale(1.025); opacity: 1; }
   to { transform: none; opacity: 1; }
+}
+
+/* A looping glint keeps the large wordmark readable between passes. */
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports ((background-clip: text) or (-webkit-background-clip: text)) {
+    .app-container .sidebar .logo-text > span {
+      background-image: linear-gradient(100deg, var(--crm-wordmark-ink) 42%, var(--crm-wordmark-glint) 50%, var(--crm-wordmark-ink) 58%);
+      background-size: 240% 100%;
+      background-clip: text;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: crm-wordmark-loop 4.8s linear infinite;
+    }
+  }
+}
+
+@keyframes crm-wordmark-loop {
+  0%, 100% { background-position: 100% 50%; transform: none; }
+  18% { transform: scale(1.035); }
+  40%, 99.99% { background-position: 0% 50%; transform: none; }
 }
