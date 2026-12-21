@@ -25,9 +25,41 @@ html[data-crm-holiday] {
   border-right-color: var(--crm-holiday-trim) !important;
 }
 
+[data-crm-holiday] .crm-brand-glyph,
+[data-crm-holiday] .app-container .mobile-header > span::before {
+  --crm-christmas-brand-image: url('./assets/crm-christmas-brand.webp') center / contain no-repeat;
+  border-radius: 6px !important;
+}
+
 [data-crm-holiday] .crm-brand-glyph {
-  --crm-brand-glyph-bg: linear-gradient(135deg, #85344b, #592034);
-  --crm-brand-glyph-shadow: 0 2px 8px #70263c45;
+  --crm-brand-glyph-bg: var(--crm-christmas-brand-image);
+  --crm-brand-glyph-shadow: 0 2px 8px #70263c35;
+  width: 80px !important;
+  height: 45px !important;
+}
+
+[data-crm-holiday] .sidebar.collapsed .crm-brand-glyph {
+  width: 52px !important;
+  height: 29.25px !important;
+}
+
+[data-crm-holiday] .crm-brand-glyph > svg {
+  display: none;
+}
+
+[data-crm-holiday] .app-container .mobile-header > span {
+  min-width: 0;
+}
+
+[data-crm-holiday] .app-container .mobile-header > span::before {
+  content: "";
+  flex: 0 0 56px;
+  height: 31.5px;
+  background: var(--crm-christmas-brand-image);
+}
+
+[data-crm-holiday] .app-container .mobile-header > button {
+  flex-shrink: 0;
 }
 
 [data-crm-holiday] .app-container .nav-link.active {
