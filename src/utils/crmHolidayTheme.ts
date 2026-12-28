@@ -1,6 +1,6 @@
-// Same season as the public website: Dec 20–Jan 1 inclusive in Asia/Kolkata.
+// CRM Christmas season: Dec 20–25 inclusive in Asia/Kolkata.
 const opensAt = Date.parse('2026-12-20T00:00:00+05:30');
-const closesAt = Date.parse('2027-01-02T00:00:00+05:30');
+const closesAt = Date.parse('2026-12-26T00:00:00+05:30');
 const maxTimeout = 2_147_483_647;
 
 export function isCrmHolidaySeason(now = Date.now()) {
